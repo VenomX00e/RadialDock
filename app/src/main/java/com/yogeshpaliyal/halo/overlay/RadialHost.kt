@@ -1,6 +1,8 @@
 package com.yogeshpaliyal.halo.overlay
 
 import android.animation.ValueAnimator
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -19,8 +21,6 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
-import android.app.usage.UsageEvents
-import android.app.usage.UsageStatsManager
 import androidx.core.content.ContextCompat
 import com.yogeshpaliyal.halo.data.AppEntry
 import com.yogeshpaliyal.halo.data.AppRepository
@@ -35,24 +35,26 @@ import java.util.Date
 import kotlin.math.abs
 
 /**
- * Hosts the Radial floating edge bubble(s) and radial menu directly inside Smart Dock's
- * AccessibilityService ([cu.axel.smartdock.services.DockService]), avoiding a second persistent
- * foreground service notification.
+ * Hosts both the draggable floating Bubble(s) and the fixed Side Bar edge handle(s)
+ * independently inside Smart Dock's AccessibilityService, sharing the same radial dial.
  */
 class RadialHost(private val context: Context) {
 
     private val wm = context.getSystemService(WindowManager::class.java)
     private val repo = AppRepository(context)
     private val docks = mutableListOf<Dock>()
+    private val sidebars = mutableListOf<SidebarDock>()
     private var menu: RadialMenuView? = null
-    private var menuOwner: Dock? = null
+    private var menuOwnerDock: Dock? = null
+    private var menuOwnerBar: SidebarDock? = null
     private var bubbleSize = 0
     private var started = false
 
     private val main = Handler(Looper.getMainLooper())
     private var detector: View? = null
     private var fullscreen = false
-    private var hiddenNow = false
+    private var bubbleHiddenNow = false
+    private var sidebarHiddenNow = false
     private val applyRunnable = Runnable { applyVisibility() }
 
     private fun sizePx() =
@@ -73,11 +75,14 @@ class RadialHost(private val context: Context) {
     fun onConfigurationChanged() {
         if (!started) return
         docks.forEach { it.view?.refreshStyle() }
+        removeMenu(animate = false)
         if (docks.isNotEmpty()) {
             docks.forEach { it.restY = null }
-            removeMenu(animate = false)
             docks.forEach { it.redock() }
             updateSecondBubble()
+        }
+        if (sidebars.isNotEmpty()) {
+            sidebars.forEach { it.updateLayout() }
         }
     }
 
@@ -114,18 +119,33 @@ class RadialHost(private val context: Context) {
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
-            Prefs.KEY_HIDE_FULLSCREEN -> applyVisibility()
+            Prefs.KEY_BUBBLE_ENABLED -> syncTriggers()
+            Prefs.KEY_SIDEBAR_ENABLED -> syncTriggers()
+            Prefs.KEY_HIDE_FULLSCREEN, Prefs.KEY_SIDEBAR_HIDE_FULLSCREEN -> applyVisibility()
             Prefs.KEY_SNOOZED_UNTIL -> applySnooze()
             Prefs.KEY_BUBBLE_OPACITY -> docks.forEach { it.view?.refreshOpacity() }
             Prefs.KEY_BUBBLE_SIZE -> resizeBubble()
             Prefs.KEY_TUCK_BUBBLE -> applyTuckSetting()
             Prefs.KEY_BUBBLE_RIGHT -> applySideSetting()
-            Prefs.KEY_BUBBLE_PALETTE, Prefs.KEY_BUBBLE_CHARACTER, Prefs.KEY_BUBBLE_ANIMATIONS,
+            Prefs.KEY_BUBBLE_PALETTE -> {
+                docks.forEach { it.view?.refreshStyle() }
+                sidebars.forEach { it.view?.refreshStyle() }
+            }
+            Prefs.KEY_BUBBLE_CHARACTER, Prefs.KEY_BUBBLE_ANIMATIONS,
             Prefs.KEY_BUBBLE_REACTIONS, Prefs.KEY_BUBBLE_ACCESSORY ->
                 docks.forEach { it.view?.refreshStyle() }
             Prefs.KEY_DUAL_BUBBLE, Prefs.KEY_DUAL_BUBBLE_WIDE_ONLY -> updateSecondBubble()
-            Prefs.KEY_HIDE_IN_APPS -> updateAppWatch()
+            Prefs.KEY_HIDE_IN_APPS, Prefs.KEY_SIDEBAR_HIDE_IN_APPS -> updateAppWatch()
             Prefs.KEY_NOTIFICATION_DOTS, Prefs.KEY_FAVORITES, Prefs.KEY_FOLDERS -> updateBubbleBadge()
+            Prefs.KEY_SIDEBAR_RIGHT, Prefs.KEY_SIDEBAR_BOTH_EDGES -> rebuildSidebars()
+            Prefs.KEY_SIDEBAR_OFFSET_PCT, Prefs.KEY_SIDEBAR_THICKNESS_DP,
+            Prefs.KEY_SIDEBAR_HEIGHT_DP, Prefs.KEY_SIDEBAR_GRAB_PADDING_DP -> {
+                sidebars.forEach { it.updateLayout() }
+            }
+            Prefs.KEY_SIDEBAR_OPACITY, Prefs.KEY_SIDEBAR_CORNER_STYLE,
+            Prefs.KEY_SIDEBAR_COLOR_MODE -> {
+                sidebars.forEach { it.view?.refreshStyle() }
+            }
         }
     }
 
@@ -138,6 +158,7 @@ class RadialHost(private val context: Context) {
     }
 
     private fun addFullscreenDetector() {
+        if (detector != null) return
         val view = View(context)
         val params = WindowManager.LayoutParams(
             1,
@@ -173,7 +194,8 @@ class RadialHost(private val context: Context) {
 
     private fun updateAppWatch() {
         main.removeCallbacks(appWatch)
-        val active = Prefs.hideInApps(context).isNotEmpty() && DeviceUtils.hasUsageAccess(context)
+        val anyHiddenApps = Prefs.hideInApps(context).isNotEmpty() || Prefs.sidebarHideInApps(context).isNotEmpty()
+        val active = anyHiddenApps && DeviceUtils.hasUsageAccess(context)
         if (active) {
             lastEventCheck = System.currentTimeMillis() - 60_000
             main.post(appWatch)
@@ -230,22 +252,67 @@ class RadialHost(private val context: Context) {
                 return
             }
         }
-        if (left > 0) removeWindows() else addWindows()
+        if (left > 0) removeWindows() else syncTriggers()
         applyVisibility()
     }
 
-    private fun addWindows() {
-        if (docks.isNotEmpty()) return
-        hiddenNow = false
-        bubbleSize = sizePx()
-        docks += Dock(second = false).also { it.add() }
-        updateSecondBubble()
-        if (detector == null) addFullscreenDetector()
-        updateBubbleBadge()
+    /** Ensures the live Bubble and Side Bar windows match their independent toggles. */
+    private fun syncTriggers() {
+        if (!started || Prefs.snoozedUntil(context) > System.currentTimeMillis()) return
+        val wantBubble = Prefs.bubbleEnabled(context)
+        val wantSidebar = Prefs.sidebarEnabled(context)
+
+        if (wantBubble) {
+            if (docks.isEmpty()) {
+                bubbleHiddenNow = false
+                bubbleSize = sizePx()
+                docks += Dock(second = false).also { it.add() }
+                updateSecondBubble()
+                updateBubbleBadge()
+            }
+        } else if (docks.isNotEmpty()) {
+            if (menuOwnerDock != null) removeMenu(animate = false)
+            docks.forEach { it.remove() }
+            docks.clear()
+            bubbleHiddenNow = false
+        }
+
+        if (wantSidebar) {
+            if (sidebars.isEmpty()) rebuildSidebars()
+        } else if (sidebars.isNotEmpty()) {
+            if (menuOwnerBar != null) removeMenu(animate = false)
+            sidebars.forEach { it.remove() }
+            sidebars.clear()
+            sidebarHiddenNow = false
+        }
+
+        if (wantBubble || wantSidebar) {
+            addFullscreenDetector()
+        } else {
+            detector?.let { runCatching { wm.removeView(it) } }
+            detector = null
+            fullscreen = false
+        }
+        applyVisibility()
+    }
+
+    private fun rebuildSidebars() {
+        if (!started || !Prefs.sidebarEnabled(context) || Prefs.snoozedUntil(context) > System.currentTimeMillis()) {
+            return
+        }
+        if (menuOwnerBar != null) removeMenu(animate = false)
+        sidebars.forEach { it.remove() }
+        sidebars.clear()
+        val primaryRight = Prefs.sidebarOnRight(context)
+        sidebars += SidebarDock(onRight = primaryRight).also { it.add() }
+        if (Prefs.sidebarBothEdges(context)) {
+            sidebars += SidebarDock(onRight = !primaryRight).also { it.add() }
+        }
+        applyVisibility()
     }
 
     private fun removeWindows() {
-        if (docks.isEmpty() && detector == null && closingMenus.isEmpty()) return
+        if (docks.isEmpty() && sidebars.isEmpty() && detector == null && closingMenus.isEmpty()) return
         if (menu != null) removeMenu(animate = false)
         closingMenus.forEach { runCatching { wm.removeView(it) } }
         closingMenus.clear()
@@ -254,20 +321,31 @@ class RadialHost(private val context: Context) {
         detector = null
         docks.forEach { it.remove() }
         docks.clear()
+        sidebars.forEach { it.remove() }
+        sidebars.clear()
         fullscreen = false
-        hiddenNow = false
+        bubbleHiddenNow = false
+        sidebarHiddenNow = false
     }
 
     private fun formatTime(millis: Long): String = DateFormat.getTimeFormat(context).format(Date(millis))
 
     private fun applyVisibility() {
-        val inHiddenApp = foregroundPkg?.let { it in Prefs.hideInApps(context) } == true
-        val hide = (fullscreen && Prefs.hideInFullscreen(context)) || inHiddenApp
-        if (hide == hiddenNow) return
-        hiddenNow = hide
-        if (docks.isEmpty()) return
-        if (hide) removeMenu()
-        docks.forEach { it.setHidden(hide) }
+        val inBubbleHiddenApp = foregroundPkg?.let { it in Prefs.hideInApps(context) } == true
+        val hideBubble = (fullscreen && Prefs.hideInFullscreen(context)) || inBubbleHiddenApp
+        if (hideBubble != bubbleHiddenNow) {
+            bubbleHiddenNow = hideBubble
+            if (hideBubble && menuOwnerDock != null) removeMenu()
+            docks.forEach { it.setHidden(hideBubble) }
+        }
+
+        val inBarHiddenApp = foregroundPkg?.let { it in Prefs.sidebarHideInApps(context) } == true
+        val hideBar = (fullscreen && Prefs.sidebarHideInFullscreen(context)) || inBarHiddenApp
+        if (hideBar != sidebarHiddenNow) {
+            sidebarHiddenNow = hideBar
+            if (hideBar && menuOwnerBar != null) removeMenu()
+            sidebars.forEach { it.setHidden(hideBar) }
+        }
     }
 
     private fun overlayParams(width: Int, height: Int, extraFlags: Int) = WindowManager.LayoutParams(
@@ -285,7 +363,7 @@ class RadialHost(private val context: Context) {
 
     private fun resizeBubble() {
         if (docks.isEmpty()) return
-        removeMenu(animate = false)
+        if (menuOwnerDock != null) removeMenu(animate = false)
         val oldSize = bubbleSize
         bubbleSize = sizePx()
         docks.forEach { it.resize(oldSize) }
@@ -305,13 +383,47 @@ class RadialHost(private val context: Context) {
             dock.add()
             updateBubbleBadge()
         } else if (!want && second != null) {
-            if (menuOwner === second) removeMenu(animate = false)
+            if (menuOwnerDock === second) removeMenu(animate = false)
             second.remove()
             docks.remove(second)
         }
     }
 
-    private fun showMenu(owner: Dock, tapMode: Boolean = false) {
+    private fun showMenuForDock(owner: Dock, tapMode: Boolean = false) {
+        val anchorX = (dockedX(owner.onRight) + bubbleSize / 2).toFloat()
+        val bubbleCenter = owner.params.y + bubbleSize / 2f
+        showMenuAt(
+            anchorScreenX = anchorX,
+            requestedCenterY = bubbleCenter,
+            onRightEdge = owner.onRight,
+            tapMode = tapMode,
+            ownerDock = owner,
+            ownerBar = null,
+        )
+    }
+
+    private fun showMenuForBar(owner: SidebarDock, tapMode: Boolean = false) {
+        val screen = screenSize()
+        val anchorX = if (owner.onRight) screen.x.toFloat() else 0f
+        val barCenter = owner.params.y + owner.params.height / 2f
+        showMenuAt(
+            anchorScreenX = anchorX,
+            requestedCenterY = barCenter,
+            onRightEdge = owner.onRight,
+            tapMode = tapMode,
+            ownerDock = null,
+            ownerBar = owner,
+        )
+    }
+
+    private fun showMenuAt(
+        anchorScreenX: Float,
+        requestedCenterY: Float,
+        onRightEdge: Boolean,
+        tapMode: Boolean,
+        ownerDock: Dock?,
+        ownerBar: SidebarDock?,
+    ) {
         removeMenu(animate = false)
         val favorites = repo.favorites().filter { !it.isFolder || it.children.isNotEmpty() }
         val recents = if (Prefs.showRecents(context)) {
@@ -338,23 +450,24 @@ class RadialHost(private val context: Context) {
         }
         val scale = minOf(Prefs.dialSize(context).scale, fit).coerceIn(MIN_DIAL_SCALE, 1f)
         val half = fullHalf * scale
-        val params = owner.params
-        val bubbleCenter = params.y + bubbleSize / 2f
         val lo = top + half
         val hi = screenH - bottom - half
-        val centerY = if (lo <= hi) bubbleCenter.coerceIn(lo, hi) else (top + screenH - bottom) / 2f
-        if (abs(centerY - bubbleCenter) > 1f) {
-            owner.restY = params.y
-        }
-        if (abs(centerY - bubbleCenter) > 1f || params.x != dockedX(owner.onRight)) {
-            owner.moveBubble(dockedX(owner.onRight), (centerY - bubbleSize / 2f).toInt(), animate = true)
+        val centerY = if (lo <= hi) requestedCenterY.coerceIn(lo, hi) else (top + screenH - bottom) / 2f
+
+        if (ownerDock != null) {
+            if (abs(centerY - requestedCenterY) > 1f) {
+                ownerDock.restY = ownerDock.params.y
+            }
+            if (abs(centerY - requestedCenterY) > 1f || ownerDock.params.x != dockedX(ownerDock.onRight)) {
+                ownerDock.moveBubble(dockedX(ownerDock.onRight), (centerY - bubbleSize / 2f).toInt(), animate = true)
+            }
         }
 
         val view = RadialMenuView(
             context = context,
-            anchorScreenX = (dockedX(owner.onRight) + bubbleSize / 2).toFloat(),
+            anchorScreenX = anchorScreenX,
             anchorScreenY = centerY,
-            onRightEdge = owner.onRight,
+            onRightEdge = onRightEdge,
             favorites = favorites,
             recents = recents,
             badged = if (Prefs.notificationDots(context)) NotificationBadges.keys else emptySet(),
@@ -364,10 +477,9 @@ class RadialHost(private val context: Context) {
             bottomInset = bottom,
             scale = scale,
         )
-        val full = screenSize()
         val menuParams = overlayParams(
-            full.x,
-            full.y,
+            screen.x,
+            screen.y,
             if (tapMode) {
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
             } else {
@@ -394,7 +506,8 @@ class RadialHost(private val context: Context) {
         if (tapMode) armTapMode(view)
         wm.addView(view, menuParams)
         menu = view
-        menuOwner = owner
+        menuOwnerDock = ownerDock
+        menuOwnerBar = ownerBar
         view.show()
     }
 
@@ -402,9 +515,10 @@ class RadialHost(private val context: Context) {
 
     private fun removeMenu(animate: Boolean = true) {
         val view = menu
-        val owner = menuOwner
+        val owner = menuOwnerDock
         menu = null
-        menuOwner = null
+        menuOwnerDock = null
+        menuOwnerBar = null
         AudioAccessActivity.release()
         if (!animate) {
             closingMenus.forEach { runCatching { wm.removeView(it) } }
@@ -448,7 +562,7 @@ class RadialHost(private val context: Context) {
     }
 
     private fun applySideSetting() {
-        if (menu != null) return
+        if (menuOwnerDock != null) return
         docks.forEach { it.applySide() }
     }
 
@@ -467,11 +581,11 @@ class RadialHost(private val context: Context) {
         }
     }
 
-    private fun perform(owner: Dock, action: TapAction, appKey: String?) {
+    private fun performAction(action: TapAction, appKey: String?, openDial: () -> Unit) {
         when (action) {
             TapAction.PREVIOUS_APP -> repo.recents(1).firstOrNull()?.let { launch(it) }
             TapAction.SECOND_APP -> repo.recents(2).getOrNull(1)?.let { launch(it) }
-            TapAction.OPEN_MENU -> showMenu(owner, tapMode = true)
+            TapAction.OPEN_MENU -> openDial()
             TapAction.OPEN_APP -> appKey?.let(repo::entryFor)?.let { launch(it) }
             TapAction.NOTHING -> Unit
         }
@@ -495,6 +609,114 @@ class RadialHost(private val context: Context) {
             snooze(choice)
         }
     }
+
+    private fun handleMenuRelease(menuView: RadialMenuView?, rawX: Float, rawY: Float) {
+        menuView?.updateFinger(rawX, rawY)
+        menuView?.snoozeChoice?.let { choice ->
+            removeMenu()
+            snooze(choice)
+            return
+        }
+        if (menuView != null && menuView.onSnoozeButton) {
+            keepOpenForTap(menuView)
+            return
+        }
+        if (menuView?.endSlider() == true) {
+            removeMenu()
+            return
+        }
+        val target = menuView?.selected
+        if (menuView != null && target != null && target.isFolder) {
+            menuView.openSelectedFolder()
+            keepOpenForTap(menuView)
+            return
+        }
+        removeMenu()
+        target?.let { launch(it) }
+    }
+
+    // --- Fixed Side Bar Handle ------------------------------------------------------------
+
+    private inner class SidebarDock(val onRight: Boolean) : SidebarHandleView.Listener {
+        private val ctx: Context get() = this@RadialHost.context
+        var view: SidebarHandleView? = null
+        lateinit var params: WindowManager.LayoutParams
+
+        private fun computeParams(): WindowManager.LayoutParams {
+            val density = ctx.resources.displayMetrics.density
+            val thicknessDp = Prefs.sidebarThicknessDp(ctx)
+            val grabDp = Prefs.sidebarGrabPaddingDp(ctx)
+            val heightDp = Prefs.sidebarHeightDp(ctx)
+            val widthPx = ((thicknessDp + grabDp) * density).toInt().coerceAtLeast(1)
+            val heightPx = (heightDp * density).toInt().coerceAtLeast(1)
+            val screen = screenSize()
+            val (top, bottom) = safeInsets()
+            val available = (screen.y - top - bottom - heightPx).coerceAtLeast(0)
+            val pct = Prefs.sidebarOffsetPct(ctx) / 100f
+            val y = top + (available * pct).toInt()
+            val x = if (onRight) screen.x - widthPx else 0
+            return overlayParams(widthPx, heightPx, WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL).apply {
+                this.x = x
+                this.y = y
+                if (sidebarHiddenNow) flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            }
+        }
+
+        fun add() {
+            params = computeParams()
+            val v = SidebarHandleView(ctx, onRight, this)
+            view = v
+            runCatching { wm.addView(v, params) }
+            if (sidebarHiddenNow) v.setHidden(true)
+        }
+
+        fun updateLayout() {
+            val v = view ?: return
+            params = computeParams()
+            runCatching { wm.updateViewLayout(v, params) }
+            v.refreshStyle()
+        }
+
+        fun remove() {
+            view?.let { runCatching { wm.removeView(it) } }
+            view = null
+        }
+
+        fun setHidden(hide: Boolean) {
+            val v = view ?: return
+            params.flags = if (hide) {
+                params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            } else {
+                params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            }
+            runCatching { wm.updateViewLayout(v, params) }
+            v.setHidden(hide)
+        }
+
+        override fun onTap() =
+            performAction(Prefs.sidebarTapAction(ctx), Prefs.sidebarTapApp(ctx)) { showMenuForBar(this, tapMode = true) }
+
+        override fun onDoubleTap() =
+            performAction(Prefs.sidebarDoubleTapAction(ctx), Prefs.sidebarDoubleTapApp(ctx)) { showMenuForBar(this, tapMode = true) }
+
+        override fun onMenuOpen(rawX: Float, rawY: Float) = showMenuForBar(this)
+
+        override fun onMenuMove(rawX: Float, rawY: Float) {
+            if (menuOwnerBar !== this) return
+            if (menu?.updateFinger(rawX, rawY) == true) view?.tick()
+        }
+
+        override fun onMenuRelease(rawX: Float, rawY: Float) {
+            if (menuOwnerBar !== this) return
+            handleMenuRelease(menu, rawX, rawY)
+        }
+
+        override fun onMenuCancel() {
+            if (menuOwnerBar === this) removeMenu()
+        }
+    }
+
+    // --- Draggable Floating Bubble --------------------------------------------------------
 
     private inner class Dock(val second: Boolean) : BubbleView.Listener {
         private val ctx: Context get() = this@RadialHost.context
@@ -521,12 +743,12 @@ class RadialHost(private val context: Context) {
             onRight = savedRight()
             params = overlayParams(bubbleSize, bubbleSize, WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
             setNoLimits(Prefs.tuckBubble(ctx))
-            if (hiddenNow) params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            if (bubbleHiddenNow) params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
             snapTo(onRight, savedY(), animate = false)
             val v = BubbleView(ctx, this)
             view = v
             wm.addView(v, params)
-            if (hiddenNow) v.setHidden(true)
+            if (bubbleHiddenNow) v.setHidden(true)
         }
 
         fun remove() {
@@ -638,9 +860,11 @@ class RadialHost(private val context: Context) {
             }
         }
 
-        override fun onTap() = perform(this, Prefs.tapAction(ctx), Prefs.tapApp(ctx))
+        override fun onTap() =
+            performAction(Prefs.tapAction(ctx), Prefs.tapApp(ctx)) { showMenuForDock(this, tapMode = true) }
 
-        override fun onDoubleTap() = perform(this, Prefs.doubleTapAction(ctx), Prefs.doubleTapApp(ctx))
+        override fun onDoubleTap() =
+            performAction(Prefs.doubleTapAction(ctx), Prefs.doubleTapApp(ctx)) { showMenuForDock(this, tapMode = true) }
 
         override fun onTouchStart() {
             touching = true
@@ -669,42 +893,20 @@ class RadialHost(private val context: Context) {
             if (second && Prefs.bubbleOnRight(ctx) == right) Prefs.setBubbleOnRight(ctx, !right)
         }
 
-        override fun onMenuOpen(rawX: Float, rawY: Float) = showMenu(this)
+        override fun onMenuOpen(rawX: Float, rawY: Float) = showMenuForDock(this)
 
         override fun onMenuMove(rawX: Float, rawY: Float) {
-            if (menuOwner !== this) return
+            if (menuOwnerDock !== this) return
             if (menu?.updateFinger(rawX, rawY) == true) view?.tick()
         }
 
         override fun onMenuRelease(rawX: Float, rawY: Float) {
-            if (menuOwner !== this) return
-            val menuView = menu
-            menuView?.updateFinger(rawX, rawY)
-            menuView?.snoozeChoice?.let { choice ->
-                removeMenu()
-                snooze(choice)
-                return
-            }
-            if (menuView != null && menuView.onSnoozeButton) {
-                keepOpenForTap(menuView)
-                return
-            }
-            if (menuView?.endSlider() == true) {
-                removeMenu()
-                return
-            }
-            val target = menuView?.selected
-            if (menuView != null && target != null && target.isFolder) {
-                menuView.openSelectedFolder()
-                keepOpenForTap(menuView)
-                return
-            }
-            removeMenu()
-            target?.let { launch(it) }
+            if (menuOwnerDock !== this) return
+            handleMenuRelease(menu, rawX, rawY)
         }
 
         override fun onMenuCancel() {
-            if (menuOwner === this) removeMenu()
+            if (menuOwnerDock === this) removeMenu()
         }
     }
 
@@ -728,6 +930,7 @@ class RadialHost(private val context: Context) {
             Prefs.setEnabled(context, true)
             val host = instance ?: return false
             host.startInternal()
+            host.syncTriggers()
             return true
         }
 

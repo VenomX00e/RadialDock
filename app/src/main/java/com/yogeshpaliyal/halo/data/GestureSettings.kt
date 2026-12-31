@@ -40,3 +40,14 @@ enum class DialSize(@StringRes val labelRes: Int, val scale: Float) {
     STANDARD(R.string.dial_size_standard, 1f),
     COMPACT(R.string.dial_size_compact, 0.8f),
 }
+
+enum class SidebarCornerStyle(@StringRes val labelRes: Int, @StringRes val descriptionRes: Int) {
+    PILL(R.string.sidebar_corner_pill, R.string.sidebar_corner_pill_desc),
+    FLAT(R.string.sidebar_corner_flat, R.string.sidebar_corner_flat_desc),
+}
+
+enum class SidebarColorMode(@StringRes val labelRes: Int, @StringRes val descriptionRes: Int) {
+    ACCENT(R.string.sidebar_color_accent, R.string.sidebar_color_accent_desc),
+    SUBTLE_GRAY(R.string.sidebar_color_gray, R.string.sidebar_color_gray_desc),
+    BUBBLE_PALETTE(R.string.sidebar_color_palette, R.string.sidebar_color_palette_desc),
+}

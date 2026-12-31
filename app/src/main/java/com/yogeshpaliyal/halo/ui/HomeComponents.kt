@@ -802,6 +802,8 @@ fun BubbleCard(
     dots: Boolean,
     dotsAccess: Boolean,
     onDots: (Boolean) -> Unit,
+    enabled: Boolean = true,
+    onEnabled: (Boolean) -> Unit = {},
 ) {
     when (section) {
         BubbleSection.APPEARANCE -> DockCard {
@@ -850,6 +852,7 @@ fun BubbleCard(
         }
 
         BubbleSection.BASICS -> BubbleBasics(
+            enabled, onEnabled,
             size, onSize, opacity, onOpacity, tuck, onTuck, dual, onDual, dualWideOnly, onDualWideOnly,
             hideFullscreen, onHideFullscreen,
             hiddenAppsCount, hasUsage, onChooseHiddenApps, dots, dotsAccess, onDots,
@@ -860,6 +863,8 @@ fun BubbleCard(
 /** The home screen's bubble settings, as small groups: look, position, auto-hide, dots. */
 @Composable
 private fun BubbleBasics(
+    enabled: Boolean,
+    onEnabled: (Boolean) -> Unit,
     size: BubbleSize,
     onSize: (BubbleSize) -> Unit,
     opacity: Float,
@@ -881,6 +886,16 @@ private fun BubbleBasics(
 ) {
     val res = LocalContext.current.resources
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        DockCard {
+            SwitchRow(
+                icon = SettingIcons.Menu,
+                title = stringResource(R.string.bubble_enabled_title),
+                body = stringResource(R.string.bubble_enabled_body),
+                checked = enabled,
+                onChange = onEnabled,
+                tone = BadgeTone.BLUE,
+            )
+        }
         SettingsGroup(stringResource(R.string.group_look)) {
             ChoiceRow(
                 icon = SettingIcons.Size,

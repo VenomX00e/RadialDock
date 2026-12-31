@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Independent Bubble toggle -->
+    <string name="bubble_enabled_title">Enable bubble</string>
+    <string name="bubble_enabled_body">Show the draggable floating edge bubble</string>
+
+    <!-- Side Bar section -->
+    <string name="sidebar_title">Side bar</string>
+    <string name="sidebar_enabled_title">Enable side bar</string>
+    <string name="sidebar_enabled_body">Pin a slim fixed handle to the screen edge that opens the same radial dial</string>
+    <string name="sidebar_group_edge">Edge &amp; position</string>
+    <string name="sidebar_group_look">Look</string>
+    <string name="sidebar_group_gestures">Side bar gestures</string>
+    <string name="sidebar_group_auto_hide">Auto-hide</string>
+
+    <string name="sidebar_preview_title">Edge preview</string>
+    <string name="sidebar_preview_safe">200 dp safe limit</string>
+    <string name="sidebar_preview_over">Over 200 dp limit</string>
+
+    <string name="sidebar_edge_title">Handle edge</string>
+    <string name="sidebar_edge_left">Left</string>
+    <string name="sidebar_edge_right">Right</string>
+    <string name="sidebar_both_edges_title">Handles on both edges</string>
+    <string name="sidebar_both_edges_body">Mirror a second fixed handle on the opposite edge (handy on tablets)</string>
+    <string name="sidebar_offset_title">Vertical offset</string>
+    <string name="sidebar_offset_body">Position along the screen edge from top to bottom</string>
+    <string name="sidebar_thickness_title">Handle thickness</string>
+    <string name="sidebar_thickness_body">Visible width of the pinned handle</string>
+    <string name="sidebar_height_title">Handle height</string>
+    <string name="sidebar_height_body">Vertical length of the handle</string>
+    <string name="sidebar_safe_warning_title">Above 200 dp safe limit</string>
+    <string name="sidebar_safe_warning_body">Android only blocks the system Back gesture on 200 dp per edge. Protection stays centered on the middle 200 dp — swiping near the top or bottom ends may trigger Back.</string>
+    <string name="sidebar_grab_padding_title">Invisible grab padding</string>
+    <string name="sidebar_grab_padding_body">Extra touchable width next to the bar so slim handles stay easy to catch</string>
+
+    <string name="sidebar_opacity_body">Resting transparency of the handle. Turns solid while touched.</string>
+    <string name="sidebar_corner_style_title">Corner style</string>
+    <string name="sidebar_corner_pill">Pill</string>
+    <string name="sidebar_corner_pill_desc">Smooth rounded capsule along the edge</string>
+    <string name="sidebar_corner_flat">Flat</string>
+    <string name="sidebar_corner_flat_desc">Minimal straight edge strip with slight rounding</string>
+    <string name="sidebar_color_title">Handle color</string>
+    <string name="sidebar_color_accent">Accent</string>
+    <string name="sidebar_color_accent_desc">RadialDock soft blue accent (#AFC6FE)</string>
+    <string name="sidebar_color_gray">Subtle grey</string>
+    <string name="sidebar_color_gray_desc">Low-key translucent edge strip</string>
+    <string name="sidebar_color_palette">Bubble palette</string>
+    <string name="sidebar_color_palette_desc">Follows your chosen Bubble color</string>
+
+    <string name="sidebar_pick_tap_app_title">Pick side bar tap app</string>
+    <string name="sidebar_pick_double_app_title">Pick side bar double-tap app</string>
+    <string name="sidebar_hide_fullscreen_body">Hide the side bar while games or videos hide the status bar</string>
+    <string name="sidebar_hide_in_title">Hide side bar in apps</string>
+    <string name="sidebar_hide_in_body">Pick apps where the side bar hides automatically</string>
+</resources>

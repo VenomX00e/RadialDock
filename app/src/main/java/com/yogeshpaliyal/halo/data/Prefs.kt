@@ -54,6 +54,40 @@ object Prefs {
     const val KEY_SWITCH_COUNT = "radial_switch_count"
     const val KEY_SNOOZED_UNTIL = "radial_snoozed_until"
 
+    // Independent trigger toggles
+    const val KEY_BUBBLE_ENABLED = "radial_bubble_enabled"
+    const val KEY_SIDEBAR_ENABLED = "radial_sidebar_enabled"
+
+    // Side Bar position & shape
+    const val KEY_SIDEBAR_RIGHT = "radial_sidebar_right"
+    const val KEY_SIDEBAR_BOTH_EDGES = "radial_sidebar_both_edges"
+    const val KEY_SIDEBAR_OFFSET_PCT = "radial_sidebar_offset_pct"
+    const val KEY_SIDEBAR_THICKNESS_DP = "radial_sidebar_thickness_dp"
+    const val KEY_SIDEBAR_HEIGHT_DP = "radial_sidebar_height_dp"
+    const val KEY_SIDEBAR_GRAB_PADDING_DP = "radial_sidebar_grab_padding_dp"
+
+    // Side Bar look
+    const val KEY_SIDEBAR_OPACITY = "radial_sidebar_opacity"
+    const val KEY_SIDEBAR_CORNER_STYLE = "radial_sidebar_corner_style"
+    const val KEY_SIDEBAR_COLOR_MODE = "radial_sidebar_color_mode"
+
+    // Side Bar independent gestures & auto-hide
+    const val KEY_SIDEBAR_TAP_ACTION = "radial_sidebar_tap_action"
+    const val KEY_SIDEBAR_DOUBLE_TAP_ACTION = "radial_sidebar_double_tap_action"
+    const val KEY_SIDEBAR_TAP_APP = "radial_sidebar_tap_app"
+    const val KEY_SIDEBAR_DOUBLE_TAP_APP = "radial_sidebar_double_tap_app"
+    const val KEY_SIDEBAR_HOLD_DELAY = "radial_sidebar_hold_delay"
+    const val KEY_SIDEBAR_HAPTICS = "radial_sidebar_haptics"
+    const val KEY_SIDEBAR_HIDE_FULLSCREEN = "radial_sidebar_hide_fullscreen"
+    const val KEY_SIDEBAR_HIDE_IN_APPS = "radial_sidebar_hide_in_apps"
+
+    const val SIDEBAR_SAFE_HEIGHT_DP = 200
+    const val SIDEBAR_MIN_HEIGHT_DP = 48
+    const val SIDEBAR_MAX_HEIGHT_DP = 320
+    const val SIDEBAR_MIN_THICKNESS_DP = 4
+    const val SIDEBAR_MAX_THICKNESS_DP = 36
+    const val SIDEBAR_MAX_GRAB_PADDING_DP = 24
+
     private fun sp(context: Context): SharedPreferences =
         androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
 
@@ -320,8 +354,103 @@ object Prefs {
     fun enabled(context: Context): Boolean = sp(context).getBoolean(KEY_ENABLED, false)
     fun setEnabled(context: Context, enabled: Boolean) = sp(context).edit { putBoolean(KEY_ENABLED, enabled) }
 
-    /** Wall-clock time (ms) the bubble stays hidden until, after a snooze from the dial; 0 when not snoozed. */
+    /** Wall-clock time (ms) the triggers stay hidden until, after a snooze from the dial; 0 when not snoozed. */
     fun snoozedUntil(context: Context): Long = sp(context).getLong(KEY_SNOOZED_UNTIL, 0L)
     fun setSnoozedUntil(context: Context, until: Long) = sp(context).edit { putLong(KEY_SNOOZED_UNTIL, until) }
     fun clearSnooze(context: Context) = sp(context).edit { remove(KEY_SNOOZED_UNTIL) }
+
+    // --- Independent trigger toggles ---
+    fun bubbleEnabled(context: Context): Boolean = sp(context).getBoolean(KEY_BUBBLE_ENABLED, true)
+    fun setBubbleEnabled(context: Context, on: Boolean) = sp(context).edit { putBoolean(KEY_BUBBLE_ENABLED, on) }
+
+    fun sidebarEnabled(context: Context): Boolean = sp(context).getBoolean(KEY_SIDEBAR_ENABLED, false)
+    fun setSidebarEnabled(context: Context, on: Boolean) = sp(context).edit { putBoolean(KEY_SIDEBAR_ENABLED, on) }
+
+    // --- Side Bar edge & position ---
+    fun sidebarOnRight(context: Context): Boolean = sp(context).getBoolean(KEY_SIDEBAR_RIGHT, true)
+    fun setSidebarOnRight(context: Context, onRight: Boolean) = sp(context).edit { putBoolean(KEY_SIDEBAR_RIGHT, onRight) }
+
+    fun sidebarBothEdges(context: Context): Boolean = sp(context).getBoolean(KEY_SIDEBAR_BOTH_EDGES, false)
+    fun setSidebarBothEdges(context: Context, on: Boolean) = sp(context).edit { putBoolean(KEY_SIDEBAR_BOTH_EDGES, on) }
+
+    fun sidebarOffsetPct(context: Context): Int = sp(context).getInt(KEY_SIDEBAR_OFFSET_PCT, 50).coerceIn(0, 100)
+    fun setSidebarOffsetPct(context: Context, pct: Int) =
+        sp(context).edit { putInt(KEY_SIDEBAR_OFFSET_PCT, pct.coerceIn(0, 100)) }
+
+    fun sidebarThicknessDp(context: Context): Int =
+        sp(context).getInt(KEY_SIDEBAR_THICKNESS_DP, 12).coerceIn(SIDEBAR_MIN_THICKNESS_DP, SIDEBAR_MAX_THICKNESS_DP)
+    fun setSidebarThicknessDp(context: Context, dp: Int) =
+        sp(context).edit { putInt(KEY_SIDEBAR_THICKNESS_DP, dp.coerceIn(SIDEBAR_MIN_THICKNESS_DP, SIDEBAR_MAX_THICKNESS_DP)) }
+
+    fun sidebarHeightDp(context: Context): Int =
+        sp(context).getInt(KEY_SIDEBAR_HEIGHT_DP, 150).coerceIn(SIDEBAR_MIN_HEIGHT_DP, SIDEBAR_MAX_HEIGHT_DP)
+    fun setSidebarHeightDp(context: Context, dp: Int) =
+        sp(context).edit { putInt(KEY_SIDEBAR_HEIGHT_DP, dp.coerceIn(SIDEBAR_MIN_HEIGHT_DP, SIDEBAR_MAX_HEIGHT_DP)) }
+
+    fun sidebarGrabPaddingDp(context: Context): Int =
+        sp(context).getInt(KEY_SIDEBAR_GRAB_PADDING_DP, 12).coerceIn(0, SIDEBAR_MAX_GRAB_PADDING_DP)
+    fun setSidebarGrabPaddingDp(context: Context, dp: Int) =
+        sp(context).edit { putInt(KEY_SIDEBAR_GRAB_PADDING_DP, dp.coerceIn(0, SIDEBAR_MAX_GRAB_PADDING_DP)) }
+
+    // --- Side Bar look ---
+    fun sidebarOpacity(context: Context): Float = sp(context).getFloat(KEY_SIDEBAR_OPACITY, 0.7f).coerceIn(0.2f, 1f)
+    fun setSidebarOpacity(context: Context, value: Float) =
+        sp(context).edit { putFloat(KEY_SIDEBAR_OPACITY, value.coerceIn(0.2f, 1f)) }
+
+    fun sidebarCornerStyle(context: Context): SidebarCornerStyle =
+        sp(context).getString(KEY_SIDEBAR_CORNER_STYLE, null)
+            ?.let { runCatching { SidebarCornerStyle.valueOf(it) }.getOrNull() }
+            ?: SidebarCornerStyle.PILL
+    fun setSidebarCornerStyle(context: Context, style: SidebarCornerStyle) =
+        sp(context).edit { putString(KEY_SIDEBAR_CORNER_STYLE, style.name) }
+
+    fun sidebarColorMode(context: Context): SidebarColorMode =
+        sp(context).getString(KEY_SIDEBAR_COLOR_MODE, null)
+            ?.let { runCatching { SidebarColorMode.valueOf(it) }.getOrNull() }
+            ?: SidebarColorMode.ACCENT
+    fun setSidebarColorMode(context: Context, mode: SidebarColorMode) =
+        sp(context).edit { putString(KEY_SIDEBAR_COLOR_MODE, mode.name) }
+
+    // --- Side Bar independent gestures & auto-hide ---
+    fun sidebarTapAction(context: Context): TapAction =
+        sp(context).getString(KEY_SIDEBAR_TAP_ACTION, null)
+            ?.let { runCatching { TapAction.valueOf(it) }.getOrNull() }
+            ?: TapAction.PREVIOUS_APP
+    fun setSidebarTapAction(context: Context, action: TapAction) =
+        sp(context).edit { putString(KEY_SIDEBAR_TAP_ACTION, action.name) }
+
+    fun sidebarDoubleTapAction(context: Context): TapAction =
+        sp(context).getString(KEY_SIDEBAR_DOUBLE_TAP_ACTION, null)
+            ?.let { runCatching { TapAction.valueOf(it) }.getOrNull() }
+            ?: TapAction.SECOND_APP
+    fun setSidebarDoubleTapAction(context: Context, action: TapAction) =
+        sp(context).edit { putString(KEY_SIDEBAR_DOUBLE_TAP_ACTION, action.name) }
+
+    fun sidebarTapApp(context: Context): String? = sp(context).getString(KEY_SIDEBAR_TAP_APP, null)
+    fun setSidebarTapApp(context: Context, key: String) = sp(context).edit { putString(KEY_SIDEBAR_TAP_APP, key) }
+
+    fun sidebarDoubleTapApp(context: Context): String? = sp(context).getString(KEY_SIDEBAR_DOUBLE_TAP_APP, null)
+    fun setSidebarDoubleTapApp(context: Context, key: String) = sp(context).edit { putString(KEY_SIDEBAR_DOUBLE_TAP_APP, key) }
+
+    fun sidebarHoldDelay(context: Context): HoldDelay =
+        sp(context).getString(KEY_SIDEBAR_HOLD_DELAY, null)
+            ?.let { runCatching { HoldDelay.valueOf(it) }.getOrNull() }
+            ?: HoldDelay.MEDIUM
+    fun setSidebarHoldDelay(context: Context, delay: HoldDelay) =
+        sp(context).edit { putString(KEY_SIDEBAR_HOLD_DELAY, delay.name) }
+
+    fun sidebarHaptics(context: Context): Boolean = sp(context).getBoolean(KEY_SIDEBAR_HAPTICS, true)
+    fun setSidebarHaptics(context: Context, on: Boolean) = sp(context).edit { putBoolean(KEY_SIDEBAR_HAPTICS, on) }
+
+    fun sidebarHideInFullscreen(context: Context): Boolean = sp(context).getBoolean(KEY_SIDEBAR_HIDE_FULLSCREEN, true)
+    fun setSidebarHideInFullscreen(context: Context, on: Boolean) =
+        sp(context).edit { putBoolean(KEY_SIDEBAR_HIDE_FULLSCREEN, on) }
+
+    fun sidebarHideInApps(context: Context): Set<String> =
+        sp(context).getStringSet(KEY_SIDEBAR_HIDE_IN_APPS, emptySet()).orEmpty()
+    fun toggleSidebarHideInApp(context: Context, pkg: String): Set<String> {
+        val next = sidebarHideInApps(context).toMutableSet().apply { if (!remove(pkg)) add(pkg) }
+        sp(context).edit { putStringSet(KEY_SIDEBAR_HIDE_IN_APPS, next) }
+        return next
+    }
 }

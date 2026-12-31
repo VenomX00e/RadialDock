@@ -177,6 +177,7 @@ fun HomeScreen() {
     var brightnessSlider by remember { mutableStateOf(Prefs.brightnessSlider(context)) }
     var volumeSlider by remember { mutableStateOf(Prefs.volumeSlider(context)) }
     var volumeOnTop by remember { mutableStateOf(Prefs.volumeOnTop(context)) }
+    var bubbleEnabled by remember { mutableStateOf(Prefs.bubbleEnabled(context)) }
     var hideFullscreen by remember { mutableStateOf(Prefs.hideInFullscreen(context)) }
     var opacity by remember { mutableFloatStateOf(Prefs.bubbleOpacity(context)) }
     var tuckBubble by remember { mutableStateOf(Prefs.tuckBubble(context)) }
@@ -187,6 +188,45 @@ fun HomeScreen() {
     var showHideAppsPicker by remember { mutableStateOf(false) }
     var dots by remember { mutableStateOf(Prefs.notificationDots(context)) }
     val dotsAccess = remember(resumeTick) { NotificationBadges.hasAccess(context) }
+
+    // Independent Side Bar state
+    var sidebarEnabled by remember { mutableStateOf(Prefs.sidebarEnabled(context)) }
+    var sidebarOnRight by remember { mutableStateOf(Prefs.sidebarOnRight(context)) }
+    var sidebarBothEdges by remember { mutableStateOf(Prefs.sidebarBothEdges(context)) }
+    var sidebarOffsetPct by remember { mutableIntStateOf(Prefs.sidebarOffsetPct(context)) }
+    var sidebarThicknessDp by remember { mutableIntStateOf(Prefs.sidebarThicknessDp(context)) }
+    var sidebarHeightDp by remember { mutableIntStateOf(Prefs.sidebarHeightDp(context)) }
+    var sidebarGrabPaddingDp by remember { mutableIntStateOf(Prefs.sidebarGrabPaddingDp(context)) }
+    var sidebarOpacity by remember { mutableFloatStateOf(Prefs.sidebarOpacity(context)) }
+    var sidebarCornerStyle by remember { mutableStateOf(Prefs.sidebarCornerStyle(context)) }
+    var sidebarColorMode by remember { mutableStateOf(Prefs.sidebarColorMode(context)) }
+    var sidebarTapAction by remember { mutableStateOf(Prefs.sidebarTapAction(context)) }
+    var sidebarDoubleTapAction by remember { mutableStateOf(Prefs.sidebarDoubleTapAction(context)) }
+    var sidebarTapAppKey by remember { mutableStateOf(Prefs.sidebarTapApp(context)) }
+    var sidebarDoubleTapAppKey by remember { mutableStateOf(Prefs.sidebarDoubleTapApp(context)) }
+    var sidebarTapAppEntry by remember { mutableStateOf<AppEntry?>(null) }
+    var sidebarDoubleTapAppEntry by remember { mutableStateOf<AppEntry?>(null) }
+    LaunchedEffect(sidebarTapAppKey, resumeTick) {
+        sidebarTapAppEntry = withContext(Dispatchers.IO) { sidebarTapAppKey?.let(repo::entryFor) }
+    }
+    LaunchedEffect(sidebarDoubleTapAppKey, resumeTick) {
+        sidebarDoubleTapAppEntry = withContext(Dispatchers.IO) { sidebarDoubleTapAppKey?.let(repo::entryFor) }
+    }
+    var sidebarHoldDelay by remember { mutableStateOf(Prefs.sidebarHoldDelay(context)) }
+    var sidebarHaptics by remember { mutableStateOf(Prefs.sidebarHaptics(context)) }
+    var sidebarHideFullscreen by remember { mutableStateOf(Prefs.sidebarHideInFullscreen(context)) }
+    var sidebarHideInApps by remember { mutableStateOf(Prefs.sidebarHideInApps(context)) }
+    var showSidebarHideAppsPicker by remember { mutableStateOf(false) }
+
+    fun syncHostAfterToggle(bubbleOn: Boolean, sidebarOn: Boolean) {
+        if (bubbleOn || sidebarOn) {
+            if (canOverlay && hasAccessibility && !running) {
+                RadialHost.start(context, wake = true)
+            }
+        } else if (running) {
+            RadialHost.stop(context)
+        }
+    }
 
     val steps = buildList {
         val restrictedHelp: (() -> Unit)? = if (DeviceUtils.mayBeRestricted) {
@@ -242,6 +282,12 @@ fun HomeScreen() {
                 if (on && !dotsAccess) {
                     runCatching { context.startActivity(NotificationBadges.settingsIntent(context)) }
                 }
+            },
+            enabled = bubbleEnabled,
+            onEnabled = { on ->
+                bubbleEnabled = on
+                Prefs.setBubbleEnabled(context, on)
+                syncHostAfterToggle(bubbleOn = on, sidebarOn = sidebarEnabled)
             },
         )
     }
@@ -389,6 +435,62 @@ fun HomeScreen() {
                             }
                             item { Section(stringResource(R.string.bubble)) { bubbleCard(BubbleSection.BASICS) } }
                             item {
+                                Section(stringResource(R.string.sidebar_title)) {
+                                    SidebarSettings(
+                                        enabled = sidebarEnabled,
+                                        onEnabled = { on ->
+                                            sidebarEnabled = on
+                                            Prefs.setSidebarEnabled(context, on)
+                                            syncHostAfterToggle(bubbleOn = bubbleEnabled, sidebarOn = on)
+                                        },
+                                        onRight = sidebarOnRight,
+                                        onEdge = { sidebarOnRight = it; Prefs.setSidebarOnRight(context, it) },
+                                        bothEdges = sidebarBothEdges,
+                                        onBothEdges = { sidebarBothEdges = it; Prefs.setSidebarBothEdges(context, it) },
+                                        offsetPct = sidebarOffsetPct,
+                                        onOffsetPct = { sidebarOffsetPct = it; Prefs.setSidebarOffsetPct(context, it) },
+                                        thicknessDp = sidebarThicknessDp,
+                                        onThicknessDp = { sidebarThicknessDp = it; Prefs.setSidebarThicknessDp(context, it) },
+                                        heightDp = sidebarHeightDp,
+                                        onHeightDp = { sidebarHeightDp = it; Prefs.setSidebarHeightDp(context, it) },
+                                        grabPaddingDp = sidebarGrabPaddingDp,
+                                        onGrabPaddingDp = { sidebarGrabPaddingDp = it; Prefs.setSidebarGrabPaddingDp(context, it) },
+                                        opacity = sidebarOpacity,
+                                        onOpacity = { sidebarOpacity = it; Prefs.setSidebarOpacity(context, it) },
+                                        cornerStyle = sidebarCornerStyle,
+                                        onCornerStyle = { sidebarCornerStyle = it; Prefs.setSidebarCornerStyle(context, it) },
+                                        colorMode = sidebarColorMode,
+                                        onColorMode = { sidebarColorMode = it; Prefs.setSidebarColorMode(context, it) },
+                                        bubblePalette = bubblePalette,
+                                        tapAction = sidebarTapAction,
+                                        onTapAction = {
+                                            sidebarTapAction = it
+                                            Prefs.setSidebarTapAction(context, it)
+                                            if (it == TapAction.OPEN_APP && sidebarTapAppKey == null) appPickerFor = SIDEBAR_TAP
+                                        },
+                                        doubleTapAction = sidebarDoubleTapAction,
+                                        onDoubleTapAction = {
+                                            sidebarDoubleTapAction = it
+                                            Prefs.setSidebarDoubleTapAction(context, it)
+                                            if (it == TapAction.OPEN_APP && sidebarDoubleTapAppKey == null) appPickerFor = SIDEBAR_DOUBLE_TAP
+                                        },
+                                        tapApp = sidebarTapAppEntry,
+                                        doubleTapApp = sidebarDoubleTapAppEntry,
+                                        onChooseTapApp = { appPickerFor = SIDEBAR_TAP },
+                                        onChooseDoubleTapApp = { appPickerFor = SIDEBAR_DOUBLE_TAP },
+                                        holdDelay = sidebarHoldDelay,
+                                        onHoldDelay = { sidebarHoldDelay = it; Prefs.setSidebarHoldDelay(context, it) },
+                                        haptics = sidebarHaptics,
+                                        onHaptics = { sidebarHaptics = it; Prefs.setSidebarHaptics(context, it) },
+                                        hideFullscreen = sidebarHideFullscreen,
+                                        onHideFullscreen = { sidebarHideFullscreen = it; Prefs.setSidebarHideInFullscreen(context, it) },
+                                        hiddenAppsCount = sidebarHideInApps.size,
+                                        hasUsage = hasUsage,
+                                        onChooseHiddenApps = { showSidebarHideAppsPicker = true },
+                                    )
+                                }
+                            }
+                            item {
                                 Section(stringResource(R.string.recents_title)) {
                                     RecentsCard(
                                         showRecents = showRecents,
@@ -446,23 +548,60 @@ fun HomeScreen() {
         )
     }
 
+    if (showSidebarHideAppsPicker) {
+        AppPickerSheet(
+            loading = !appsLoaded,
+            apps = apps.filter { it.isApp && !it.isWork },
+            selected = sidebarHideInApps.toList(),
+            onToggle = { sidebarHideInApps = Prefs.toggleSidebarHideInApp(context, it.packageName) },
+            onDismiss = { showSidebarHideAppsPicker = false },
+            title = stringResource(R.string.sidebar_hide_in_title),
+            limit = null,
+            showOrder = false,
+            countLabel = { if (it == 0) res.getString(R.string.hide_in_picker_none) else res.getQuantityString(R.plurals.hidden_in_apps, it, it) },
+        )
+    }
+
     appPickerFor?.let { which ->
+        val selectedKey = when (which) {
+            TAP -> tapAppKey
+            DOUBLE_TAP -> doubleTapAppKey
+            SIDEBAR_TAP -> sidebarTapAppKey
+            else -> sidebarDoubleTapAppKey
+        }
+        val titleRes = when (which) {
+            TAP -> R.string.pick_tap_app_title
+            DOUBLE_TAP -> R.string.pick_double_app_title
+            SIDEBAR_TAP -> R.string.sidebar_pick_tap_app_title
+            else -> R.string.sidebar_pick_double_app_title
+        }
         AppPickerSheet(
             loading = !appsLoaded,
             apps = dialItems,
-            selected = listOfNotNull(if (which == TAP) tapAppKey else doubleTapAppKey),
+            selected = listOfNotNull(selectedKey),
             onToggle = { app ->
-                if (which == TAP) {
-                    tapAppKey = app.key
-                    Prefs.setTapApp(context, app.key)
-                } else {
-                    doubleTapAppKey = app.key
-                    Prefs.setDoubleTapApp(context, app.key)
+                when (which) {
+                    TAP -> {
+                        tapAppKey = app.key
+                        Prefs.setTapApp(context, app.key)
+                    }
+                    DOUBLE_TAP -> {
+                        doubleTapAppKey = app.key
+                        Prefs.setDoubleTapApp(context, app.key)
+                    }
+                    SIDEBAR_TAP -> {
+                        sidebarTapAppKey = app.key
+                        Prefs.setSidebarTapApp(context, app.key)
+                    }
+                    else -> {
+                        sidebarDoubleTapAppKey = app.key
+                        Prefs.setSidebarDoubleTapApp(context, app.key)
+                    }
                 }
                 appPickerFor = null
             },
             onDismiss = { appPickerFor = null },
-            title = stringResource(if (which == TAP) R.string.pick_tap_app_title else R.string.pick_double_app_title),
+            title = stringResource(titleRes),
             limit = null,
             showOrder = false,
             countLabel = { res.getString(R.string.pick_one_app) },
@@ -637,3 +776,5 @@ private class ShortcutEdit(val shortcut: Shortcut?)
 
 private const val TAP = 0
 private const val DOUBLE_TAP = 1
+private const val SIDEBAR_TAP = 2
+private const val SIDEBAR_DOUBLE_TAP = 3
