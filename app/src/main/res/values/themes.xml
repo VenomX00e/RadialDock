@@ -1,0 +1,137 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <style name="AppTheme" parent="Theme.Material3.Light">
+        <item name="colorPrimary">@color/md_theme_light_primary</item>
+        <item name="colorOnPrimary">@color/md_theme_light_onPrimary</item>
+        <item name="colorPrimaryContainer">@color/md_theme_light_primaryContainer</item>
+        <item name="colorOnPrimaryContainer">@color/md_theme_light_onPrimaryContainer</item>
+        <item name="colorSecondary">@color/md_theme_light_secondary</item>
+        <item name="colorOnSecondary">@color/md_theme_light_onSecondary</item>
+        <item name="colorSecondaryContainer">@color/md_theme_light_secondaryContainer</item>
+        <item name="colorOnSecondaryContainer">@color/md_theme_light_onSecondaryContainer</item>
+        <item name="colorTertiary">@color/md_theme_light_tertiary</item>
+        <item name="colorOnTertiary">@color/md_theme_light_onTertiary</item>
+        <item name="colorTertiaryContainer">@color/md_theme_light_tertiaryContainer</item>
+        <item name="colorOnTertiaryContainer">@color/md_theme_light_onTertiaryContainer</item>
+        <item name="colorError">@color/md_theme_light_error</item>
+        <item name="colorErrorContainer">@color/md_theme_light_errorContainer</item>
+        <item name="colorOnError">@color/md_theme_light_onError</item>
+        <item name="colorOnErrorContainer">@color/md_theme_light_onErrorContainer</item>
+        <item name="android:colorBackground">@color/md_theme_light_background</item>
+        <item name="colorOnBackground">@color/md_theme_light_onBackground</item>
+        <item name="colorSurface">@color/md_theme_light_surface</item>
+        <item name="colorOnSurface">@color/md_theme_light_onSurface</item>
+        <item name="colorSurfaceVariant">@color/md_theme_light_surfaceVariant</item>
+        <item name="colorOnSurfaceVariant">@color/md_theme_light_onSurfaceVariant</item>
+        <item name="colorOutline">@color/md_theme_light_outline</item>
+        <item name="colorOnSurfaceInverse">@color/md_theme_light_inverseOnSurface</item>
+        <item name="colorSurfaceInverse">@color/md_theme_light_inverseSurface</item>
+        <item name="colorPrimaryInverse">@color/md_theme_light_inversePrimary</item>
+        <item name="alertDialogTheme">@style/DialogTheme</item>
+        <item name="materialAlertDialogTheme">@style/DialogTheme</item>
+        <item name="android:dialogTheme">@style/DialogTheme</item>
+        <item name="android:statusBarColor">?attr/colorSurface</item>
+        <item name="toolbarStyle">?attr/toolbarSurfaceStyle</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="preferenceTheme">@style/ThemeOverlay.App.Preference</item>
+    </style>
+
+    <style name="AppTheme.Dock" parent="Theme.Material3.Dark">
+        <item name="colorAccent">#FFFFFF</item>
+        <item name="colorPrimary">@color/action</item>
+        <item name="colorSecondaryContainer">#FFFFFF</item>
+        <item name="colorOnSecondaryContainer">#FFFFFF</item>
+    </style>
+
+    <style name="AppTheme.Dock.Dialog" parent="AppTheme.Dock">
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowElevation">8dp</item>
+    </style>
+
+    <style name="AppTheme.Launcher" parent="AppTheme">
+        <item name="windowNoTitle">true</item>
+        <item name="windowActionBar">false</item>
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowTranslucentStatus">false</item>
+        <item name="android:fitsSystemWindows">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="DialogTheme" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="dialogCornerRadius">24dp</item>
+        <item name="cornerFamily">rounded</item>
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="colorSurface">@color/ubk_surface</item>
+        <item name="colorSurfaceContainer">@color/ubk_surface</item>
+        <item name="colorSurfaceContainerLow">@color/ubk_surface</item>
+        <item name="colorSurfaceContainerHigh">@color/ubk_surface</item>
+        <item name="colorSurfaceContainerHighest">@color/ubk_surface</item>
+        <item name="colorControlActivated">@color/ubk_accent_bright</item>
+        <item name="android:colorBackground">@color/ubk_surface</item>
+        <item name="android:windowBackground">@drawable/bg_ubk_dialog</item>
+        <item name="android:windowAnimationStyle">@style/UbkDialogWindowAnimation</item>
+        <item name="alertDialogStyle">@style/UbkAlertDialogStyle</item>
+        <item name="materialAlertDialogTitleTextStyle">@style/UbkDialogTitle</item>
+        <item name="buttonBarPositiveButtonStyle">@style/UbkDialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/UbkDialogButton</item>
+        <item name="buttonBarNeutralButtonStyle">@style/UbkDialogButton</item>
+        <item name="android:layout" tools:ignore="PrivateResource">@layout/m3_alert_dialog</item>
+    </style>
+
+    <style name="UbkAlertDialogStyle" parent="@style/MaterialAlertDialog.Material3">
+        <item name="android:windowBackground">@drawable/bg_ubk_dialog</item>
+        <item name="singleChoiceItemLayout">@layout/ubk_select_dialog_singlechoice</item>
+        <item name="listItemLayout">@layout/ubk_select_dialog_item</item>
+    </style>
+
+    <style name="UbkDialogWindowAnimation">
+        <item name="android:windowEnterAnimation">@anim/dialog_enter</item>
+        <item name="android:windowExitAnimation">@anim/dialog_exit</item>
+    </style>
+
+    <style name="UbkPopupMenuStyle" parent="@style/Widget.Material3.PopupMenu">
+        <item name="android:popupBackground">@drawable/bg_ubk_popup</item>
+    </style>
+
+    <style name="UbkDialogTitle" parent="@style/MaterialAlertDialog.Material3.Title.Text">
+        <item name="android:textSize">20sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="UbkDialogButton" parent="@style/Widget.Material3.Button.TextButton.Dialog">
+        <item name="android:textSize">15sp</item>
+        <item name="android:textAllCaps">false</item>
+    </style>
+
+    <style name="ThemeOverlay.App.Preference" parent="PreferenceThemeOverlay">
+        <item name="preferenceStyle">@style/UbkPreference</item>
+        <item name="dialogPreferenceStyle">@style/UbkDialogPreference</item>
+        <item name="editTextPreferenceStyle">@style/UbkEditTextPreference</item>
+        <item name="preferenceCategoryStyle">@style/UbkPreferenceCategory</item>
+        <item name="switchPreferenceCompatStyle">@style/PreferenceMaterialSwitch</item>
+    </style>
+
+    <style name="UbkPreference" parent="@style/Preference.Material">
+        <item name="android:layout">@layout/ubk_preference_item</item>
+    </style>
+
+    <style name="UbkDialogPreference" parent="@style/Preference.DialogPreference.Material">
+        <item name="android:layout">@layout/ubk_preference_item</item>
+    </style>
+
+    <style name="UbkEditTextPreference" parent="@style/Preference.DialogPreference.EditTextPreference.Material">
+        <item name="android:layout">@layout/ubk_preference_item</item>
+    </style>
+
+    <style name="UbkPreferenceCategory" parent="@style/Preference.Category.Material">
+        <item name="android:layout">@layout/ubk_preference_category</item>
+    </style>
+
+    <style name="PreferenceMaterialSwitch" parent="@style/Preference.SwitchPreferenceCompat.Material">
+        <item name="android:layout">@layout/ubk_preference_item</item>
+        <item name="widgetLayout">@layout/preference_switch</item>
+    </style>
+
+</resources>

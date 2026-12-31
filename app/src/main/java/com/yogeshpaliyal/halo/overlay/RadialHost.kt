@@ -1,0 +1,740 @@
+package com.yogeshpaliyal.halo.overlay
+
+import android.animation.ValueAnimator
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.SharedPreferences
+import android.graphics.PixelFormat
+import android.graphics.Point
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.text.format.DateFormat
+import android.view.Gravity
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
+import android.widget.Toast
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import androidx.core.content.ContextCompat
+import com.yogeshpaliyal.halo.data.AppEntry
+import com.yogeshpaliyal.halo.data.AppRepository
+import com.yogeshpaliyal.halo.data.Folders
+import com.yogeshpaliyal.halo.data.Prefs
+import com.yogeshpaliyal.halo.data.TapAction
+import cu.axel.smartdock.R
+import cu.axel.smartdock.utils.DeviceUtils
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.util.Date
+import kotlin.math.abs
+
+/**
+ * Hosts the Radial floating edge bubble(s) and radial menu directly inside Smart Dock's
+ * AccessibilityService ([cu.axel.smartdock.services.DockService]), avoiding a second persistent
+ * foreground service notification.
+ */
+class RadialHost(private val context: Context) {
+
+    private val wm = context.getSystemService(WindowManager::class.java)
+    private val repo = AppRepository(context)
+    private val docks = mutableListOf<Dock>()
+    private var menu: RadialMenuView? = null
+    private var menuOwner: Dock? = null
+    private var bubbleSize = 0
+    private var started = false
+
+    private val main = Handler(Looper.getMainLooper())
+    private var detector: View? = null
+    private var fullscreen = false
+    private var hiddenNow = false
+    private val applyRunnable = Runnable { applyVisibility() }
+
+    private fun sizePx() =
+        (Prefs.bubbleSize(context).dp / BubbleView.ART_SCALE * context.resources.displayMetrics.density).toInt()
+
+    fun attach() {
+        instance = this
+        if (Prefs.enabled(context) && DeviceUtils.canDrawOverOtherApps(context)) {
+            startInternal()
+        }
+    }
+
+    fun detach() {
+        stopInternal()
+        if (instance === this) instance = null
+    }
+
+    fun onConfigurationChanged() {
+        if (!started) return
+        docks.forEach { it.view?.refreshStyle() }
+        if (docks.isNotEmpty()) {
+            docks.forEach { it.restY = null }
+            removeMenu(animate = false)
+            docks.forEach { it.redock() }
+            updateSecondBubble()
+        }
+    }
+
+    private fun startInternal() {
+        if (started) return
+        if (!DeviceUtils.canDrawOverOtherApps(context)) return
+        started = true
+        Prefs.registerListener(context, prefListener)
+        NotificationBadges.addListener(badgeListener)
+        ContextCompat.registerReceiver(
+            context,
+            screenOnReceiver,
+            IntentFilter(Intent.ACTION_SCREEN_ON),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        applySnooze()
+        updateAppWatch()
+        updateBubbleBadge()
+        _running.value = true
+        HaloTileService.requestUpdate(context)
+    }
+
+    private fun stopInternal() {
+        if (!started) return
+        started = false
+        main.removeCallbacksAndMessages(null)
+        Prefs.unregisterListener(context, prefListener)
+        NotificationBadges.removeListener(badgeListener)
+        runCatching { context.unregisterReceiver(screenOnReceiver) }
+        removeWindows()
+        _running.value = false
+        HaloTileService.requestUpdate(context)
+    }
+
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        when (key) {
+            Prefs.KEY_HIDE_FULLSCREEN -> applyVisibility()
+            Prefs.KEY_SNOOZED_UNTIL -> applySnooze()
+            Prefs.KEY_BUBBLE_OPACITY -> docks.forEach { it.view?.refreshOpacity() }
+            Prefs.KEY_BUBBLE_SIZE -> resizeBubble()
+            Prefs.KEY_TUCK_BUBBLE -> applyTuckSetting()
+            Prefs.KEY_BUBBLE_RIGHT -> applySideSetting()
+            Prefs.KEY_BUBBLE_PALETTE, Prefs.KEY_BUBBLE_CHARACTER, Prefs.KEY_BUBBLE_ANIMATIONS,
+            Prefs.KEY_BUBBLE_REACTIONS, Prefs.KEY_BUBBLE_ACCESSORY ->
+                docks.forEach { it.view?.refreshStyle() }
+            Prefs.KEY_DUAL_BUBBLE, Prefs.KEY_DUAL_BUBBLE_WIDE_ONLY -> updateSecondBubble()
+            Prefs.KEY_HIDE_IN_APPS -> updateAppWatch()
+            Prefs.KEY_NOTIFICATION_DOTS, Prefs.KEY_FAVORITES, Prefs.KEY_FOLDERS -> updateBubbleBadge()
+        }
+    }
+
+    private val badgeListener: () -> Unit = { main.post { updateBubbleBadge() } }
+
+    private fun updateBubbleBadge() {
+        val on = Prefs.notificationDots(context) &&
+            Folders.expand(context, Prefs.favorites(context)).any { it in NotificationBadges.keys }
+        docks.forEach { it.view?.badge = on }
+    }
+
+    private fun addFullscreenDetector() {
+        val view = View(context)
+        val params = WindowManager.LayoutParams(
+            1,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSPARENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) fitInsetsTypes = 0
+        }
+        view.setOnApplyWindowInsetsListener { _, insets ->
+            onFullscreenChanged(!insets.isVisible(WindowInsets.Type.statusBars()))
+            insets
+        }
+        runCatching { wm.addView(view, params) }.onSuccess { detector = view }
+    }
+
+    private fun onFullscreenChanged(isFullscreen: Boolean) {
+        fullscreen = isFullscreen
+        main.removeCallbacks(applyRunnable)
+        if (isFullscreen) applyVisibility() else main.postDelayed(applyRunnable, 600)
+    }
+
+    private var foregroundPkg: String? = null
+    private var lastEventCheck = 0L
+    private val appWatch = object : Runnable {
+        override fun run() {
+            checkForegroundApp()
+            main.postDelayed(this, APP_WATCH_MS)
+        }
+    }
+
+    private fun updateAppWatch() {
+        main.removeCallbacks(appWatch)
+        val active = Prefs.hideInApps(context).isNotEmpty() && DeviceUtils.hasUsageAccess(context)
+        if (active) {
+            lastEventCheck = System.currentTimeMillis() - 60_000
+            main.post(appWatch)
+        } else {
+            foregroundPkg = null
+        }
+        applyVisibility()
+    }
+
+    private fun checkForegroundApp() {
+        if (context.getSystemService(PowerManager::class.java)?.isInteractive == false) return
+        val usm = context.getSystemService(UsageStatsManager::class.java) ?: return
+        val now = System.currentTimeMillis()
+        val events = runCatching { usm.queryEvents(lastEventCheck, now) }.getOrNull() ?: return
+        lastEventCheck = now
+        val e = UsageEvents.Event()
+        var latest: String? = null
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e)
+            @Suppress("DEPRECATION")
+            if (e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) latest = e.packageName
+        }
+        if (latest != null && latest != foregroundPkg) {
+            foregroundPkg = latest
+            applyVisibility()
+        }
+    }
+
+    private val snoozeEnd = Runnable { applySnooze() }
+
+    private val screenOnReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = applySnooze()
+    }
+
+    private fun snooze(choice: SnoozeChoice) {
+        if (choice == SnoozeChoice.OFF) {
+            Toast.makeText(context, R.string.snooze_off_toast, Toast.LENGTH_LONG).show()
+            stop(context)
+            return
+        }
+        val until = System.currentTimeMillis() + choice.minutes * 60_000L
+        Prefs.setSnoozedUntil(context, until)
+        Toast.makeText(context, context.getString(R.string.snooze_toast, formatTime(until)), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun applySnooze() {
+        main.removeCallbacks(snoozeEnd)
+        val until = Prefs.snoozedUntil(context)
+        val left = until - System.currentTimeMillis()
+        when {
+            left > 0 -> main.postDelayed(snoozeEnd, left)
+            until != 0L -> {
+                Prefs.clearSnooze(context)
+                return
+            }
+        }
+        if (left > 0) removeWindows() else addWindows()
+        applyVisibility()
+    }
+
+    private fun addWindows() {
+        if (docks.isNotEmpty()) return
+        hiddenNow = false
+        bubbleSize = sizePx()
+        docks += Dock(second = false).also { it.add() }
+        updateSecondBubble()
+        if (detector == null) addFullscreenDetector()
+        updateBubbleBadge()
+    }
+
+    private fun removeWindows() {
+        if (docks.isEmpty() && detector == null && closingMenus.isEmpty()) return
+        if (menu != null) removeMenu(animate = false)
+        closingMenus.forEach { runCatching { wm.removeView(it) } }
+        closingMenus.clear()
+        main.removeCallbacks(applyRunnable)
+        detector?.let { runCatching { wm.removeView(it) } }
+        detector = null
+        docks.forEach { it.remove() }
+        docks.clear()
+        fullscreen = false
+        hiddenNow = false
+    }
+
+    private fun formatTime(millis: Long): String = DateFormat.getTimeFormat(context).format(Date(millis))
+
+    private fun applyVisibility() {
+        val inHiddenApp = foregroundPkg?.let { it in Prefs.hideInApps(context) } == true
+        val hide = (fullscreen && Prefs.hideInFullscreen(context)) || inHiddenApp
+        if (hide == hiddenNow) return
+        hiddenNow = hide
+        if (docks.isEmpty()) return
+        if (hide) removeMenu()
+        docks.forEach { it.setHidden(hide) }
+    }
+
+    private fun overlayParams(width: Int, height: Int, extraFlags: Int) = WindowManager.LayoutParams(
+        width,
+        height,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            extraFlags,
+        PixelFormat.TRANSLUCENT,
+    ).apply {
+        gravity = Gravity.TOP or Gravity.START
+        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+    }
+
+    private fun resizeBubble() {
+        if (docks.isEmpty()) return
+        removeMenu(animate = false)
+        val oldSize = bubbleSize
+        bubbleSize = sizePx()
+        docks.forEach { it.resize(oldSize) }
+    }
+
+    private fun wantSecondBubble(): Boolean =
+        Prefs.dualBubble(context) &&
+            (!Prefs.dualBubbleWideOnly(context) || context.resources.configuration.smallestScreenWidthDp >= WIDE_SCREEN_DP)
+
+    private fun updateSecondBubble() {
+        if (docks.isEmpty()) return
+        val second = docks.getOrNull(1)
+        val want = wantSecondBubble()
+        if (want && second == null) {
+            val dock = Dock(second = true)
+            docks += dock
+            dock.add()
+            updateBubbleBadge()
+        } else if (!want && second != null) {
+            if (menuOwner === second) removeMenu(animate = false)
+            second.remove()
+            docks.remove(second)
+        }
+    }
+
+    private fun showMenu(owner: Dock, tapMode: Boolean = false) {
+        removeMenu(animate = false)
+        val favorites = repo.favorites().filter { !it.isFolder || it.children.isNotEmpty() }
+        val recents = if (Prefs.showRecents(context)) {
+            repo.recents(Prefs.recentCount(context), excludeKeys = favorites.mapTo(HashSet()) { it.key }, forRing = true)
+        } else {
+            emptyList()
+        }
+
+        val showBrightness = Prefs.brightnessSlider(context)
+        val showVolume = Prefs.volumeSlider(context)
+        val fullHalf = RadialMenuView.halfExtentPx(
+            context,
+            favorites.isNotEmpty(),
+            recents.isNotEmpty() || favorites.any { it.isFolder },
+            hasSliders = showBrightness || showVolume,
+        )
+        val screen = screenSize()
+        val screenH = screen.y
+        val (top, bottom) = safeInsets()
+        val fit = if (fullHalf > 0f) {
+            minOf((screenH - top - bottom) / (2f * fullHalf), (screen.x - bubbleSize / 2f) / fullHalf)
+        } else {
+            1f
+        }
+        val scale = minOf(Prefs.dialSize(context).scale, fit).coerceIn(MIN_DIAL_SCALE, 1f)
+        val half = fullHalf * scale
+        val params = owner.params
+        val bubbleCenter = params.y + bubbleSize / 2f
+        val lo = top + half
+        val hi = screenH - bottom - half
+        val centerY = if (lo <= hi) bubbleCenter.coerceIn(lo, hi) else (top + screenH - bottom) / 2f
+        if (abs(centerY - bubbleCenter) > 1f) {
+            owner.restY = params.y
+        }
+        if (abs(centerY - bubbleCenter) > 1f || params.x != dockedX(owner.onRight)) {
+            owner.moveBubble(dockedX(owner.onRight), (centerY - bubbleSize / 2f).toInt(), animate = true)
+        }
+
+        val view = RadialMenuView(
+            context = context,
+            anchorScreenX = (dockedX(owner.onRight) + bubbleSize / 2).toFloat(),
+            anchorScreenY = centerY,
+            onRightEdge = owner.onRight,
+            favorites = favorites,
+            recents = recents,
+            badged = if (Prefs.notificationDots(context)) NotificationBadges.keys else emptySet(),
+            showBrightness = showBrightness,
+            showVolume = showVolume,
+            volumeOnTop = Prefs.volumeOnTop(context),
+            bottomInset = bottom,
+            scale = scale,
+        )
+        val full = screenSize()
+        val menuParams = overlayParams(
+            full.x,
+            full.y,
+            if (tapMode) {
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+            } else {
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+            },
+        )
+        menuParams.x = 0
+        menuParams.y = 0
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            DialColors.of(Prefs.dialTheme(context), Prefs.bubblePalette(context)).blur &&
+            wm.isCrossWindowBlurEnabled
+        ) {
+            menuParams.flags = menuParams.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+            menuParams.blurBehindRadius = (24 * context.resources.displayMetrics.density).toInt()
+        }
+        menuParams.setFitInsetsTypes(0)
+        menuParams.setFitInsetsSides(0)
+        menuParams.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        view.onBrightnessLocked = {
+            removeMenu()
+            runCatching { context.startActivity(SystemControls.writeSettingsIntent(context)) }
+        }
+        view.onVolumeBlocked = { index -> AudioAccessActivity.hold(context, index) }
+        if (tapMode) armTapMode(view)
+        wm.addView(view, menuParams)
+        menu = view
+        menuOwner = owner
+        view.show()
+    }
+
+    private val closingMenus = mutableSetOf<RadialMenuView>()
+
+    private fun removeMenu(animate: Boolean = true) {
+        val view = menu
+        val owner = menuOwner
+        menu = null
+        menuOwner = null
+        AudioAccessActivity.release()
+        if (!animate) {
+            closingMenus.forEach { runCatching { wm.removeView(it) } }
+            closingMenus.clear()
+        }
+        if (view != null) {
+            if (animate && view.isAttachedToWindow) {
+                (view.layoutParams as? WindowManager.LayoutParams)?.let { lp ->
+                    lp.flags = (lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) and
+                        WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+                    runCatching { wm.updateViewLayout(view, lp) }
+                }
+                closingMenus += view
+                view.dismiss {
+                    if (closingMenus.remove(view)) runCatching { wm.removeView(view) }
+                }
+            } else {
+                runCatching { wm.removeView(view) }
+            }
+        }
+        owner?.restY?.let { y ->
+            owner.restY = null
+            owner.moveBubble(owner.params.x, y, animate = true)
+        }
+        docks.forEach { it.scheduleTuck() }
+    }
+
+    private fun safeInsets(): Pair<Int, Int> {
+        val insets = wm.currentWindowMetrics.windowInsets.getInsetsIgnoringVisibility(
+            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
+        )
+        return insets.top to insets.bottom
+    }
+
+    private fun dockedX(right: Boolean) = if (right) screenSize().x - bubbleSize else 0
+
+    private fun restX(right: Boolean): Int {
+        if (!Prefs.tuckBubble(context)) return dockedX(right)
+        val hidden = (bubbleSize * TUCK_FRACTION).toInt()
+        return if (right) dockedX(right) + hidden else -hidden
+    }
+
+    private fun applySideSetting() {
+        if (menu != null) return
+        docks.forEach { it.applySide() }
+    }
+
+    private fun applyTuckSetting() {
+        docks.forEach { it.applyTuck() }
+    }
+
+    private fun screenSize(): Point {
+        val b = wm.currentWindowMetrics.bounds
+        return Point(b.width(), b.height())
+    }
+
+    private fun launch(app: AppEntry) {
+        if (repo.launch(app)) {
+            Prefs.addSwitch(context)
+        }
+    }
+
+    private fun perform(owner: Dock, action: TapAction, appKey: String?) {
+        when (action) {
+            TapAction.PREVIOUS_APP -> repo.recents(1).firstOrNull()?.let { launch(it) }
+            TapAction.SECOND_APP -> repo.recents(2).getOrNull(1)?.let { launch(it) }
+            TapAction.OPEN_MENU -> showMenu(owner, tapMode = true)
+            TapAction.OPEN_APP -> appKey?.let(repo::entryFor)?.let { launch(it) }
+            TapAction.NOTHING -> Unit
+        }
+    }
+
+    private fun keepOpenForTap(view: RadialMenuView) {
+        armTapMode(view)
+        (view.layoutParams as? WindowManager.LayoutParams)?.let { lp ->
+            lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            runCatching { wm.updateViewLayout(view, lp) }
+        }
+    }
+
+    private fun armTapMode(view: RadialMenuView) {
+        view.onPick = { app ->
+            removeMenu()
+            app?.let { launch(it) }
+        }
+        view.onSnoozePick = { choice ->
+            removeMenu()
+            snooze(choice)
+        }
+    }
+
+    private inner class Dock(val second: Boolean) : BubbleView.Listener {
+        private val ctx: Context get() = this@RadialHost.context
+        var view: BubbleView? = null
+        lateinit var params: WindowManager.LayoutParams
+        var onRight = true
+        private var snapAnimator: ValueAnimator? = null
+        var restY: Int? = null
+        var touching = false
+        private val tuckRunnable = Runnable { tuckNow() }
+
+        private fun savedRight(): Boolean = Prefs.bubbleOnRight(ctx) != second
+
+        private fun savedY(): Int {
+            val defaultY = (screenSize().y * 0.4f).toInt()
+            return if (second) Prefs.secondBubbleY(ctx, defaultY) else Prefs.bubbleY(ctx, defaultY)
+        }
+
+        private fun saveY(y: Int) {
+            if (second) Prefs.saveSecondBubbleY(ctx, y) else Prefs.saveBubble(ctx, onRight, y)
+        }
+
+        fun add() {
+            onRight = savedRight()
+            params = overlayParams(bubbleSize, bubbleSize, WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
+            setNoLimits(Prefs.tuckBubble(ctx))
+            if (hiddenNow) params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            snapTo(onRight, savedY(), animate = false)
+            val v = BubbleView(ctx, this)
+            view = v
+            wm.addView(v, params)
+            if (hiddenNow) v.setHidden(true)
+        }
+
+        fun remove() {
+            snapAnimator?.cancel()
+            main.removeCallbacks(tuckRunnable)
+            restY = null
+            touching = false
+            view?.let { runCatching { wm.removeView(it) } }
+            view = null
+        }
+
+        fun resize(oldSize: Int) {
+            val v = view ?: return
+            params.width = bubbleSize
+            params.height = bubbleSize
+            runCatching { wm.updateViewLayout(v, params) }
+            saveY(savedY() + (oldSize - bubbleSize) / 2)
+            snapTo(onRight, savedY(), animate = false)
+        }
+
+        fun setHidden(hide: Boolean) {
+            val v = view ?: return
+            params.flags = if (hide) {
+                params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            } else {
+                params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            }
+            runCatching { wm.updateViewLayout(v, params) }
+            v.setHidden(hide)
+        }
+
+        fun redock() = snapTo(onRight, savedY(), animate = false)
+
+        fun moveBubble(targetX: Int, targetY: Int, animate: Boolean) {
+            snapAnimator?.cancel()
+            if (!animate) {
+                params.x = targetX
+                params.y = targetY
+                view?.let { runCatching { wm.updateViewLayout(it, params) } }
+                return
+            }
+            val startX = params.x
+            val startY = params.y
+            snapAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 200
+                interpolator = DecelerateInterpolator()
+                addUpdateListener {
+                    val f = it.animatedValue as Float
+                    params.x = (startX + (targetX - startX) * f).toInt()
+                    params.y = (startY + (targetY - startY) * f).toInt()
+                    view?.let { b -> if (b.isAttachedToWindow) wm.updateViewLayout(b, params) }
+                }
+                start()
+            }
+        }
+
+        fun snapTo(right: Boolean, y: Int, animate: Boolean, save: Boolean = false) {
+            val screen = screenSize()
+            val (top, bottom) = safeInsets()
+            onRight = right
+            val maxY = (screen.y - bottom - bubbleSize).coerceAtLeast(top)
+            val targetY = y.coerceIn(top, maxY)
+            if (save) saveY(targetY)
+            if (animate) {
+                moveBubble(dockedX(right), targetY, animate = true)
+                scheduleTuck()
+            } else {
+                main.removeCallbacks(tuckRunnable)
+                moveBubble(restX(right), targetY, animate = false)
+            }
+        }
+
+        private fun setNoLimits(on: Boolean) {
+            val flag = WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+            params.flags = if (on) params.flags or flag else params.flags and flag.inv()
+        }
+
+        fun scheduleTuck() {
+            main.removeCallbacks(tuckRunnable)
+            if (Prefs.tuckBubble(ctx)) main.postDelayed(tuckRunnable, TUCK_DELAY_MS)
+        }
+
+        private fun tuckNow() {
+            if (touching || menu != null || restY != null || view == null) return
+            val target = restX(onRight)
+            if (params.x != target) moveBubble(target, params.y, animate = true)
+        }
+
+        fun applySide() {
+            if (view == null || touching) return
+            val right = savedRight()
+            if (right != onRight) snapTo(right, params.y, animate = true)
+        }
+
+        fun applyTuck() {
+            val v = view ?: return
+            val on = Prefs.tuckBubble(ctx)
+            main.removeCallbacks(tuckRunnable)
+            if (on) {
+                setNoLimits(true)
+                runCatching { wm.updateViewLayout(v, params) }
+                scheduleTuck()
+            } else if (menu == null && !touching) {
+                moveBubble(dockedX(onRight), params.y, animate = false)
+                setNoLimits(false)
+                runCatching { wm.updateViewLayout(v, params) }
+            } else {
+                setNoLimits(false)
+            }
+        }
+
+        override fun onTap() = perform(this, Prefs.tapAction(ctx), Prefs.tapApp(ctx))
+
+        override fun onDoubleTap() = perform(this, Prefs.doubleTapAction(ctx), Prefs.doubleTapApp(ctx))
+
+        override fun onTouchStart() {
+            touching = true
+            main.removeCallbacks(tuckRunnable)
+            val out = dockedX(onRight)
+            if (Prefs.tuckBubble(ctx) && menu == null && params.x != out) {
+                moveBubble(out, params.y, animate = true)
+            }
+        }
+
+        override fun onTouchEnd() {
+            touching = false
+            scheduleTuck()
+        }
+
+        override fun onDragMove(rawX: Float, rawY: Float) {
+            snapAnimator?.cancel()
+            params.x = (rawX - bubbleSize / 2f).toInt()
+            params.y = (rawY - bubbleSize / 2f).toInt()
+            view?.let { wm.updateViewLayout(it, params) }
+        }
+
+        override fun onDragEnd(rawX: Float, rawY: Float) {
+            val right = rawX > screenSize().x / 2f
+            snapTo(right = right, y = params.y, animate = true, save = true)
+            if (second && Prefs.bubbleOnRight(ctx) == right) Prefs.setBubbleOnRight(ctx, !right)
+        }
+
+        override fun onMenuOpen(rawX: Float, rawY: Float) = showMenu(this)
+
+        override fun onMenuMove(rawX: Float, rawY: Float) {
+            if (menuOwner !== this) return
+            if (menu?.updateFinger(rawX, rawY) == true) view?.tick()
+        }
+
+        override fun onMenuRelease(rawX: Float, rawY: Float) {
+            if (menuOwner !== this) return
+            val menuView = menu
+            menuView?.updateFinger(rawX, rawY)
+            menuView?.snoozeChoice?.let { choice ->
+                removeMenu()
+                snooze(choice)
+                return
+            }
+            if (menuView != null && menuView.onSnoozeButton) {
+                keepOpenForTap(menuView)
+                return
+            }
+            if (menuView?.endSlider() == true) {
+                removeMenu()
+                return
+            }
+            val target = menuView?.selected
+            if (menuView != null && target != null && target.isFolder) {
+                menuView.openSelectedFolder()
+                keepOpenForTap(menuView)
+                return
+            }
+            removeMenu()
+            target?.let { launch(it) }
+        }
+
+        override fun onMenuCancel() {
+            if (menuOwner === this) removeMenu()
+        }
+    }
+
+    companion object {
+        private const val APP_WATCH_MS = 1000L
+        private const val TUCK_FRACTION = 0.5f
+        private const val MIN_DIAL_SCALE = 0.5f
+        private const val TUCK_DELAY_MS = 1500L
+        private const val WIDE_SCREEN_DP = 600
+
+        @Volatile
+        private var instance: RadialHost? = null
+
+        private val _running = MutableStateFlow(false)
+        val running: StateFlow<Boolean> = _running
+
+        fun isHostReady(): Boolean = instance != null
+
+        fun start(context: Context, wake: Boolean = false): Boolean {
+            if (wake) Prefs.clearSnooze(context)
+            Prefs.setEnabled(context, true)
+            val host = instance ?: return false
+            host.startInternal()
+            return true
+        }
+
+        fun stop(context: Context) {
+            Prefs.setEnabled(context, false)
+            Prefs.clearSnooze(context)
+            instance?.stopInternal()
+        }
+    }
+}

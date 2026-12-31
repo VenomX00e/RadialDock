@@ -1,0 +1,104 @@
+<resources>
+
+    <color name="seed">#2b69e2</color>
+    <color name="md_theme_light_primary">#0456CF</color>
+    <color name="md_theme_light_onPrimary">#FFFFFF</color>
+    <color name="md_theme_light_primaryContainer">#DAE2FF</color>
+    <color name="md_theme_light_onPrimaryContainer">#001847</color>
+    <color name="md_theme_light_secondary">#365BAD</color>
+    <color name="md_theme_light_onSecondary">#FFFFFF</color>
+    <color name="md_theme_light_secondaryContainer">#DAE2FF</color>
+    <color name="md_theme_light_onSecondaryContainer">#001847</color>
+    <color name="md_theme_light_tertiary">#385BA9</color>
+    <color name="md_theme_light_onTertiary">#FFFFFF</color>
+    <color name="md_theme_light_tertiaryContainer">#DAE2FF</color>
+    <color name="md_theme_light_onTertiaryContainer">#001946</color>
+    <color name="md_theme_light_error">#BA1A1A</color>
+    <color name="md_theme_light_errorContainer">#FFDAD6</color>
+    <color name="md_theme_light_onError">#FFFFFF</color>
+    <color name="md_theme_light_onErrorContainer">#410002</color>
+    <color name="md_theme_light_background">#FEFBFF</color>
+    <color name="md_theme_light_onBackground">#1B1B1F</color>
+    <color name="md_theme_light_surface">#FEFBFF</color>
+    <color name="md_theme_light_onSurface">#1B1B1F</color>
+    <color name="md_theme_light_surfaceVariant">#E1E2EC</color>
+    <color name="md_theme_light_onSurfaceVariant">#44464F</color>
+    <color name="md_theme_light_outline">#757780</color>
+    <color name="md_theme_light_inverseOnSurface">#F2F0F4</color>
+    <color name="md_theme_light_inverseSurface">#303034</color>
+    <color name="md_theme_light_inversePrimary">#B1C5FF</color>
+    <color name="md_theme_light_shadow">#000000</color>
+    <color name="md_theme_light_surfaceTint">#0456CF</color>
+    <color name="md_theme_light_outlineVariant">#C5C6D0</color>
+    <color name="md_theme_light_scrim">#000000</color>
+    <color name="md_theme_dark_primary">#B1C5FF</color>
+    <color name="md_theme_dark_onPrimary">#002C72</color>
+    <color name="md_theme_dark_primaryContainer">#0040A0</color>
+    <color name="md_theme_dark_onPrimaryContainer">#DAE2FF</color>
+    <color name="md_theme_dark_secondary">#B1C5FF</color>
+    <color name="md_theme_dark_onSecondary">#002C72</color>
+    <color name="md_theme_dark_secondaryContainer">#404659</color>
+    <color name="md_theme_dark_onSecondaryContainer">#DAE2FF</color>
+    <color name="md_theme_dark_tertiary">#B1C5FF</color>
+    <color name="md_theme_dark_onTertiary">#002C70</color>
+    <color name="md_theme_dark_tertiaryContainer">#1C438F</color>
+    <color name="md_theme_dark_onTertiaryContainer">#DAE2FF</color>
+    <color name="md_theme_dark_error">#FFB4AB</color>
+    <color name="md_theme_dark_errorContainer">#93000A</color>
+    <color name="md_theme_dark_onError">#690005</color>
+    <color name="md_theme_dark_onErrorContainer">#FFDAD6</color>
+    <color name="md_theme_dark_background">#1B1B1F</color>
+    <color name="md_theme_dark_onBackground">#E4E2E6</color>
+    <color name="md_theme_dark_surface">#1B1B1F</color>
+    <color name="md_theme_dark_onSurface">#E4E2E6</color>
+    <color name="md_theme_dark_surfaceVariant">#44464F</color>
+    <color name="md_theme_dark_onSurfaceVariant">#C5C6D0</color>
+    <color name="md_theme_dark_outline">#8F9099</color>
+    <color name="md_theme_dark_inverseOnSurface">#1B1B1F</color>
+    <color name="md_theme_dark_inverseSurface">#E4E2E6</color>
+    <color name="md_theme_dark_inversePrimary">#0456CF</color>
+    <color name="md_theme_dark_shadow">#000000</color>
+    <color name="md_theme_dark_surfaceTint">#B1C5FF</color>
+    <color name="md_theme_dark_outlineVariant">#44464F</color>
+    <color name="md_theme_dark_scrim">#000000</color>
+    <color name="red">#E53935</color>
+    <color name="green">#00897B</color>
+    <color name="blue"> #1E88E5 </color>
+    <color name="action">#DCE2FC</color>
+
+    <!-- UbikiTouch-inspired dark UI palette (softened charcoal, not pure AMOLED black) -->
+    <color name="ubk_bg">#111318</color>
+    <color name="ubk_surface">#1A1E26</color>
+    <color name="ubk_surface_elevated">#222730</color>
+    <color name="ubk_accent">#7F8CAA</color>
+    <color name="ubk_accent_bright">#AFC6FE</color>
+    <color name="ubk_card_stroke">#2E3542</color>
+    <color name="ubk_chevron">#7D8796</color>
+    <color name="ubk_link">#93B4FA</color>
+    <color name="ubk_ripple">#26AFC6FE</color>
+
+    <!-- Status banner colors (matching UbikiTouch) -->
+    <color name="ubk_status_running_bg">#173532</color>
+    <color name="ubk_status_running_accent">#2DD4BF</color>
+    <color name="ubk_status_running_title">#E6FFFA</color>
+    <color name="ubk_status_running_summary">#A7D8D1</color>
+    <color name="ubk_status_stopped_bg">#3B1A1A</color>
+    <color name="ubk_status_stopped_accent">#F87171</color>
+    <color name="ubk_status_stopped_title">#FFE4E4</color>
+    <color name="ubk_status_stopped_summary">#F2B8B8</color>
+
+    <!-- Rounded icon badge pairs (matching UbikiTouch tp_icon_*) -->
+    <color name="ubk_icon_blue_bg">#1E2A44</color>
+    <color name="ubk_icon_blue_fg">#93B4FA</color>
+    <color name="ubk_icon_teal_bg">#173532</color>
+    <color name="ubk_icon_teal_fg">#5EEAD4</color>
+    <color name="ubk_icon_purple_bg">#2B2240</color>
+    <color name="ubk_icon_purple_fg">#C4B5FD</color>
+    <color name="ubk_icon_amber_bg">#3A2F12</color>
+    <color name="ubk_icon_amber_fg">#FCD34D</color>
+    <color name="ubk_icon_orange_bg">#3A2716</color>
+    <color name="ubk_icon_orange_fg">#FDBA74</color>
+    <color name="ubk_icon_gray_bg">#2B333D</color>
+    <color name="ubk_icon_gray_fg">#CBD5E1</color>
+
+</resources>

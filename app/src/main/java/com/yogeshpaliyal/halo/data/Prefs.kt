@@ -1,0 +1,327 @@
+package com.yogeshpaliyal.halo.data
+
+import android.content.Context
+import com.yogeshpaliyal.halo.overlay.Accessory
+import com.yogeshpaliyal.halo.overlay.BubbleCharacter
+import com.yogeshpaliyal.halo.overlay.BubblePalette
+import com.yogeshpaliyal.halo.overlay.DialTheme
+import android.content.SharedPreferences
+import androidx.core.content.edit
+
+/** Small settings store. Favourites are kept as an ordered, comma-separated package list. */
+object Prefs {
+    const val MAX_FAVORITES = 6
+    const val MAX_RECENTS = 8
+
+    const val KEY_FAVORITES = "radial_favorites"
+    const val KEY_BUBBLE_RIGHT = "radial_bubble_right"
+    private const val KEY_BUBBLE_Y = "radial_bubble_y"
+    private const val KEY_SECOND_BUBBLE_Y = "radial_second_bubble_y"
+    const val KEY_DUAL_BUBBLE = "radial_dual_bubble"
+    const val KEY_DUAL_BUBBLE_WIDE_ONLY = "radial_dual_bubble_wide_only"
+    private const val KEY_ENABLED = "radial_enabled"
+    private const val KEY_TAP_ACTION = "radial_tap_action"
+    private const val KEY_DOUBLE_TAP_ACTION = "radial_double_tap_action"
+    private const val KEY_TAP_APP = "radial_tap_app"
+    private const val KEY_DOUBLE_TAP_APP = "radial_double_tap_app"
+    private const val KEY_HOLD_DELAY = "radial_hold_delay"
+    private const val KEY_HAPTICS = "radial_haptics"
+    private const val KEY_BRIGHTNESS_SLIDER = "radial_brightness_slider"
+    private const val KEY_VOLUME_SLIDER = "radial_volume_slider"
+    private const val KEY_VOLUME_ON_TOP = "radial_volume_on_top"
+    private const val KEY_HIDDEN_RECENTS = "radial_hidden_recents"
+    private const val KEY_SHOW_RECENTS = "radial_show_recents"
+    private const val KEY_RECENT_COUNT = "radial_recent_count"
+    private const val KEY_RECENT_WINDOW = "radial_recent_window"
+    private const val KEY_HIDE_CLOSED_RECENTS = "radial_hide_closed_recents"
+    const val KEY_HIDE_FULLSCREEN = "radial_hide_fullscreen"
+    const val KEY_BUBBLE_OPACITY = "radial_bubble_opacity"
+    const val KEY_BUBBLE_SIZE = "radial_bubble_size"
+    private const val KEY_DIAL_SIZE = "radial_dial_size"
+    const val KEY_TUCK_BUBBLE = "radial_tuck_bubble"
+    const val KEY_HIDE_IN_APPS = "radial_hide_in_apps"
+    const val KEY_NOTIFICATION_DOTS = "radial_notification_dots"
+    const val KEY_FOLDERS = "radial_folders"
+    const val KEY_SHORTCUTS = "radial_shortcuts"
+    const val KEY_BUBBLE_PALETTE = "radial_bubble_palette"
+    const val KEY_BUBBLE_CHARACTER = "radial_bubble_character"
+    const val KEY_BUBBLE_ANIMATIONS = "radial_bubble_animations"
+    const val KEY_BUBBLE_REACTIONS = "radial_bubble_reactions"
+    const val KEY_DIAL_THEME = "radial_dial_theme"
+    const val KEY_ICON_SHAPE = "radial_icon_shape"
+    const val KEY_THEMED_ICONS = "radial_themed_icons"
+    const val KEY_BUBBLE_ACCESSORY = "radial_bubble_accessory"
+    const val KEY_SWITCH_COUNT = "radial_switch_count"
+    const val KEY_SNOOZED_UNTIL = "radial_snoozed_until"
+
+    private fun sp(context: Context): SharedPreferences =
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+
+    fun favorites(context: Context): List<String> =
+        sp(context).getString(KEY_FAVORITES, "").orEmpty()
+            .split(',')
+            .filter { it.isNotBlank() }
+
+    fun setFavorites(context: Context, packages: List<String>) = sp(context).edit {
+        putString(KEY_FAVORITES, packages.take(MAX_FAVORITES).joinToString(","))
+    }
+
+    /** [key] is [AppEntry.key]: the package name, plus "@profile" for work apps, or "action:…" for quick actions. */
+    fun toggleFavorite(context: Context, key: String): List<String> {
+        val current = favorites(context).toMutableList()
+        if (!current.remove(key) && current.size < MAX_FAVORITES) current += key
+        setFavorites(context, current)
+        return current
+    }
+
+    /** Moves the favourite at [from] by [delta] slots (negative = earlier / higher on the ring). */
+    fun moveFavorite(context: Context, from: Int, delta: Int): List<String> {
+        val current = favorites(context).toMutableList()
+        val to = (from + delta).coerceIn(0, current.lastIndex)
+        if (from in current.indices && to != from) current.add(to, current.removeAt(from))
+        setFavorites(context, current)
+        return current
+    }
+
+    /** Trades the favourites at [from] and [to], so a drag dropped on a slot swaps the two. */
+    fun swapFavorites(context: Context, from: Int, to: Int): List<String> {
+        val current = favorites(context).toMutableList()
+        if (from in current.indices && to in current.indices && from != to) {
+            current[from] = current[to].also { current[to] = current[from] }
+        }
+        setFavorites(context, current)
+        return current
+    }
+
+    fun foldersJson(context: Context): String? = sp(context).getString(KEY_FOLDERS, null)
+    fun setFoldersJson(context: Context, json: String) = sp(context).edit { putString(KEY_FOLDERS, json) }
+
+    /** Links and app shortcuts, see [Shortcuts]. */
+    fun shortcutsJson(context: Context): String? = sp(context).getString(KEY_SHORTCUTS, null)
+    fun setShortcutsJson(context: Context, json: String) = sp(context).edit { putString(KEY_SHORTCUTS, json) }
+
+    /** Recent apps fill the dial's outer ring. On by default; off leaves favourites and sliders only. */
+    fun showRecents(context: Context): Boolean = sp(context).getBoolean(KEY_SHOW_RECENTS, true)
+    fun setShowRecents(context: Context, on: Boolean) = sp(context).edit { putBoolean(KEY_SHOW_RECENTS, on) }
+
+    /** How many recent apps the outer ring shows, 1 to [MAX_RECENTS]. */
+    fun recentCount(context: Context): Int =
+        sp(context).getInt(KEY_RECENT_COUNT, MAX_RECENTS).coerceIn(1, MAX_RECENTS)
+    fun setRecentCount(context: Context, count: Int) =
+        sp(context).edit { putInt(KEY_RECENT_COUNT, count.coerceIn(1, MAX_RECENTS)) }
+
+    /** How far back the outer ring looks for recently opened apps. Three days by default. */
+    fun recentWindow(context: Context): RecentWindow =
+        sp(context).getString(KEY_RECENT_WINDOW, null)
+            ?.let { runCatching { RecentWindow.valueOf(it) }.getOrNull() }
+            ?: RecentWindow.DAYS_3
+    fun setRecentWindow(context: Context, window: RecentWindow) =
+        sp(context).edit { putString(KEY_RECENT_WINDOW, window.name) }
+
+    /**
+     * Best guess at leaving out apps closed from Recents (issue #49): drops an app once every
+     * screen it opened has been destroyed. Off by default.
+     */
+    fun hideClosedRecents(context: Context): Boolean = sp(context).getBoolean(KEY_HIDE_CLOSED_RECENTS, false)
+    fun setHideClosedRecents(context: Context, on: Boolean) =
+        sp(context).edit { putBoolean(KEY_HIDE_CLOSED_RECENTS, on) }
+
+    /** Packages the user never wants in the recent-apps ring. */
+    fun hiddenRecents(context: Context): Set<String> =
+        sp(context).getStringSet(KEY_HIDDEN_RECENTS, emptySet()).orEmpty()
+
+    fun toggleHiddenRecent(context: Context, pkg: String): Set<String> {
+        val next = hiddenRecents(context).toMutableSet().apply { if (!remove(pkg)) add(pkg) }
+        sp(context).edit { putStringSet(KEY_HIDDEN_RECENTS, next) }
+        return next
+    }
+
+    /** Hide the bubble while another app is full screen (games, video, OTT). On by default. */
+    fun hideInFullscreen(context: Context): Boolean = sp(context).getBoolean(KEY_HIDE_FULLSCREEN, true)
+    fun setHideInFullscreen(context: Context, on: Boolean) = sp(context).edit { putBoolean(KEY_HIDE_FULLSCREEN, on) }
+
+    /** Resting opacity of the bubble, 0.3 to 1.0. The menu and the held bubble stay fully opaque. */
+    fun bubbleOpacity(context: Context): Float =
+        sp(context).getFloat(KEY_BUBBLE_OPACITY, 0.8f).coerceIn(0.3f, 1f)
+
+    fun setBubbleOpacity(context: Context, value: Float) =
+        sp(context).edit { putFloat(KEY_BUBBLE_OPACITY, value.coerceIn(0.3f, 1f)) }
+
+    /** Resting bubble tucks half into the screen edge and slides out when touched. Off by default. */
+    fun tuckBubble(context: Context): Boolean = sp(context).getBoolean(KEY_TUCK_BUBBLE, false)
+    fun setTuckBubble(context: Context, on: Boolean) = sp(context).edit { putBoolean(KEY_TUCK_BUBBLE, on) }
+
+    fun bubbleSize(context: Context): BubbleSize =
+        sp(context).getString(KEY_BUBBLE_SIZE, null)
+            ?.let { runCatching { BubbleSize.valueOf(it) }.getOrNull() }
+            ?: BubbleSize.MEDIUM
+
+    fun setBubbleSize(context: Context, size: BubbleSize) =
+        sp(context).edit { putString(KEY_BUBBLE_SIZE, size.name) }
+
+    /** Size of the dial: standard, or compact for one-handed use. */
+    fun dialSize(context: Context): DialSize =
+        sp(context).getString(KEY_DIAL_SIZE, null)
+            ?.let { runCatching { DialSize.valueOf(it) }.getOrNull() }
+            ?: DialSize.STANDARD
+
+    fun setDialSize(context: Context, size: DialSize) =
+        sp(context).edit { putString(KEY_DIAL_SIZE, size.name) }
+
+    fun bubblePalette(context: Context): BubblePalette =
+        sp(context).getString(KEY_BUBBLE_PALETTE, null)
+            ?.let { runCatching { BubblePalette.valueOf(it) }.getOrNull() }
+            ?.takeIf { it in BubblePalette.available() }
+            ?: BubblePalette.MIDNIGHT
+
+    fun setBubblePalette(context: Context, palette: BubblePalette) =
+        sp(context).edit { putString(KEY_BUBBLE_PALETTE, palette.name) }
+
+    fun bubbleCharacter(context: Context): BubbleCharacter =
+        sp(context).getString(KEY_BUBBLE_CHARACTER, null)
+            ?.let { runCatching { BubbleCharacter.valueOf(it) }.getOrNull() }
+            ?: BubbleCharacter.CLASSIC
+
+    fun setBubbleCharacter(context: Context, character: BubbleCharacter) =
+        sp(context).edit { putString(KEY_BUBBLE_CHARACTER, character.name) }
+
+    /** Blinks and idle moves for characters. Touch reactions always play. */
+    fun bubbleAnimations(context: Context): Boolean = sp(context).getBoolean(KEY_BUBBLE_ANIMATIONS, true)
+    fun setBubbleAnimations(context: Context, on: Boolean) = sp(context).edit { putBoolean(KEY_BUBBLE_ANIMATIONS, on) }
+
+    /** What the character wears; falls back to nothing if not unlocked (yet). */
+    fun bubbleAccessory(context: Context): Accessory =
+        sp(context).getString(KEY_BUBBLE_ACCESSORY, null)
+            ?.let { runCatching { Accessory.valueOf(it) }.getOrNull() }
+            ?.takeIf { switchCount(context) >= it.unlockAt }
+            ?: Accessory.NONE
+
+    fun setBubbleAccessory(context: Context, accessory: Accessory) =
+        sp(context).edit { putString(KEY_BUBBLE_ACCESSORY, accessory.name) }
+
+    /** App switches made with Radial. Only a number, kept on the phone, for unlocking accessories. */
+    fun switchCount(context: Context): Int = sp(context).getInt(KEY_SWITCH_COUNT, 0)
+    fun addSwitch(context: Context) = sp(context).edit { putInt(KEY_SWITCH_COUNT, switchCount(context) + 1) }
+
+    fun dialTheme(context: Context): DialTheme =
+        sp(context).getString(KEY_DIAL_THEME, null)
+            ?.let { runCatching { DialTheme.valueOf(it) }.getOrNull() }
+            ?: DialTheme.CLASSIC
+
+    fun setDialTheme(context: Context, theme: DialTheme) = sp(context).edit { putString(KEY_DIAL_THEME, theme.name) }
+
+    fun iconShape(context: Context): IconShape =
+        sp(context).getString(KEY_ICON_SHAPE, null)
+            ?.let { runCatching { IconShape.valueOf(it) }.getOrNull() }
+            ?: IconShape.SYSTEM
+
+    fun setIconShape(context: Context, shape: IconShape) {
+        sp(context).edit { putString(KEY_ICON_SHAPE, shape.name) }
+        IconShapes.changed()
+    }
+
+    /** Single-colour icons in wallpaper colours, like the launcher's themed icons (Android 13+). */
+    fun themedIcons(context: Context): Boolean = sp(context).getBoolean(KEY_THEMED_ICONS, false)
+    fun setThemedIcons(context: Context, on: Boolean) {
+        sp(context).edit { putBoolean(KEY_THEMED_ICONS, on) }
+        IconShapes.changed()
+    }
+
+    /** Characters sleep at night, sweat on low battery, show a bolt while charging, hop for notifications. */
+    fun bubbleReactions(context: Context): Boolean = sp(context).getBoolean(KEY_BUBBLE_REACTIONS, true)
+    fun setBubbleReactions(context: Context, on: Boolean) = sp(context).edit { putBoolean(KEY_BUBBLE_REACTIONS, on) }
+
+    /** Packages where the bubble hides itself while they're on screen. */
+    fun hideInApps(context: Context): Set<String> =
+        sp(context).getStringSet(KEY_HIDE_IN_APPS, emptySet()).orEmpty()
+
+    fun toggleHideInApp(context: Context, pkg: String): Set<String> {
+        val next = hideInApps(context).toMutableSet().apply { if (!remove(pkg)) add(pkg) }
+        sp(context).edit { putStringSet(KEY_HIDE_IN_APPS, next) }
+        return next
+    }
+
+    /** Show dots for apps with notifications. Off by default: it needs Notification access. */
+    fun notificationDots(context: Context): Boolean = sp(context).getBoolean(KEY_NOTIFICATION_DOTS, false)
+    fun setNotificationDots(context: Context, on: Boolean) = sp(context).edit { putBoolean(KEY_NOTIFICATION_DOTS, on) }
+
+    fun registerListener(context: Context, listener: SharedPreferences.OnSharedPreferenceChangeListener) =
+        sp(context).registerOnSharedPreferenceChangeListener(listener)
+
+    fun unregisterListener(context: Context, listener: SharedPreferences.OnSharedPreferenceChangeListener) =
+        sp(context).unregisterOnSharedPreferenceChangeListener(listener)
+
+    fun bubbleOnRight(context: Context): Boolean = sp(context).getBoolean(KEY_BUBBLE_RIGHT, true)
+    /** Moves the resting bubble to the other edge; a running bubble slides across. */
+    fun setBubbleOnRight(context: Context, onRight: Boolean) = sp(context).edit { putBoolean(KEY_BUBBLE_RIGHT, onRight) }
+    fun bubbleY(context: Context, default: Int): Int = sp(context).getInt(KEY_BUBBLE_Y, default)
+
+    fun saveBubble(context: Context, onRight: Boolean, y: Int) = sp(context).edit {
+        putBoolean(KEY_BUBBLE_RIGHT, onRight)
+        putInt(KEY_BUBBLE_Y, y)
+    }
+
+    /** A second bubble on the opposite edge, for tablets and big screens. Off by default. */
+    fun dualBubble(context: Context): Boolean = sp(context).getBoolean(KEY_DUAL_BUBBLE, false)
+    fun setDualBubble(context: Context, on: Boolean) = sp(context).edit { putBoolean(KEY_DUAL_BUBBLE, on) }
+
+    /** Show the second bubble only on wide screens (tablets, unfolded foldables). Off by default. */
+    fun dualBubbleWideOnly(context: Context): Boolean = sp(context).getBoolean(KEY_DUAL_BUBBLE_WIDE_ONLY, false)
+    fun setDualBubbleWideOnly(context: Context, on: Boolean) =
+        sp(context).edit { putBoolean(KEY_DUAL_BUBBLE_WIDE_ONLY, on) }
+
+    /** Height of the second bubble; its side is always opposite the first bubble's. */
+    fun secondBubbleY(context: Context, default: Int): Int = sp(context).getInt(KEY_SECOND_BUBBLE_Y, default)
+    fun saveSecondBubbleY(context: Context, y: Int) = sp(context).edit { putInt(KEY_SECOND_BUBBLE_Y, y) }
+
+    fun tapAction(context: Context): TapAction =
+        sp(context).getString(KEY_TAP_ACTION, null)
+            ?.let { runCatching { TapAction.valueOf(it) }.getOrNull() }
+            ?: TapAction.PREVIOUS_APP
+
+    fun setTapAction(context: Context, action: TapAction) =
+        sp(context).edit { putString(KEY_TAP_ACTION, action.name) }
+
+    /** Defaults to the app before last, so tap and double tap reach your two latest apps. */
+    fun doubleTapAction(context: Context): TapAction =
+        sp(context).getString(KEY_DOUBLE_TAP_ACTION, null)
+            ?.let { runCatching { TapAction.valueOf(it) }.getOrNull() }
+            ?: TapAction.SECOND_APP
+
+    fun setDoubleTapAction(context: Context, action: TapAction) =
+        sp(context).edit { putString(KEY_DOUBLE_TAP_ACTION, action.name) }
+
+    /** The app (or quick action) key opened by tap / double tap when set to "Open an app". */
+    fun tapApp(context: Context): String? = sp(context).getString(KEY_TAP_APP, null)
+    fun setTapApp(context: Context, key: String) = sp(context).edit { putString(KEY_TAP_APP, key) }
+    fun doubleTapApp(context: Context): String? = sp(context).getString(KEY_DOUBLE_TAP_APP, null)
+    fun setDoubleTapApp(context: Context, key: String) = sp(context).edit { putString(KEY_DOUBLE_TAP_APP, key) }
+
+    fun holdDelay(context: Context): HoldDelay =
+        sp(context).getString(KEY_HOLD_DELAY, null)
+            ?.let { runCatching { HoldDelay.valueOf(it) }.getOrNull() }
+            ?: HoldDelay.MEDIUM
+
+    fun setHoldDelay(context: Context, delay: HoldDelay) =
+        sp(context).edit { putString(KEY_HOLD_DELAY, delay.name) }
+
+    fun haptics(context: Context): Boolean = sp(context).getBoolean(KEY_HAPTICS, true)
+
+    /** Brightness and volume sliders around the dial; both on by default. */
+    fun brightnessSlider(context: Context): Boolean = sp(context).getBoolean(KEY_BRIGHTNESS_SLIDER, true)
+    fun setBrightnessSlider(context: Context, on: Boolean) = sp(context).edit { putBoolean(KEY_BRIGHTNESS_SLIDER, on) }
+    fun volumeSlider(context: Context): Boolean = sp(context).getBoolean(KEY_VOLUME_SLIDER, true)
+    fun setVolumeSlider(context: Context, on: Boolean) = sp(context).edit { putBoolean(KEY_VOLUME_SLIDER, on) }
+    /** Volume on the dial's upper half and brightness on the lower; off by default. */
+    fun volumeOnTop(context: Context): Boolean = sp(context).getBoolean(KEY_VOLUME_ON_TOP, false)
+    fun setVolumeOnTop(context: Context, on: Boolean) = sp(context).edit { putBoolean(KEY_VOLUME_ON_TOP, on) }
+    fun setHaptics(context: Context, on: Boolean) = sp(context).edit { putBoolean(KEY_HAPTICS, on) }
+
+    fun enabled(context: Context): Boolean = sp(context).getBoolean(KEY_ENABLED, false)
+    fun setEnabled(context: Context, enabled: Boolean) = sp(context).edit { putBoolean(KEY_ENABLED, enabled) }
+
+    /** Wall-clock time (ms) the bubble stays hidden until, after a snooze from the dial; 0 when not snoozed. */
+    fun snoozedUntil(context: Context): Long = sp(context).getLong(KEY_SNOOZED_UNTIL, 0L)
+    fun setSnoozedUntil(context: Context, until: Long) = sp(context).edit { putLong(KEY_SNOOZED_UNTIL, until) }
+    fun clearSnooze(context: Context) = sp(context).edit { remove(KEY_SNOOZED_UNTIL) }
+}
