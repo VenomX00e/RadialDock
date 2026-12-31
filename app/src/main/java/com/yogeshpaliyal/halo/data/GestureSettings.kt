@@ -51,3 +51,20 @@ enum class SidebarColorMode(@StringRes val labelRes: Int, @StringRes val descrip
     SUBTLE_GRAY(R.string.sidebar_color_gray, R.string.sidebar_color_gray_desc),
     BUBBLE_PALETTE(R.string.sidebar_color_palette, R.string.sidebar_color_palette_desc),
 }
+
+/** Shared launch mode for apps opened from Bubble and Side Bar (separate from Dock). */
+enum class RadialLaunchMode(@StringRes val labelRes: Int, @StringRes val descriptionRes: Int) {
+    NORMAL(R.string.launch_mode_normal, R.string.launch_mode_normal_desc),
+    FLOATING(R.string.launch_mode_floating, R.string.launch_mode_floating_desc),
+}
+
+/** Smart Dock freeform window preset used when a Radial app launches as [RadialLaunchMode.FLOATING]. */
+enum class RadialFloatingStyle(
+    @StringRes val labelRes: Int,
+    @StringRes val descriptionRes: Int,
+    val dockMode: String,
+) {
+    STANDARD(R.string.launch_mode_style_standard, R.string.launch_mode_style_standard_desc, "standard"),
+    PORTRAIT(R.string.launch_mode_style_portrait, R.string.launch_mode_style_portrait_desc, "portrait"),
+    MAXIMIZED(R.string.launch_mode_style_maximized, R.string.launch_mode_style_maximized_desc, "maximized"),
+}

@@ -59,4 +59,28 @@
     <string name="sidebar_hide_fullscreen_body">Hide the side bar while games or videos hide the status bar</string>
     <string name="sidebar_hide_in_title">Hide side bar in apps</string>
     <string name="sidebar_hide_in_body">Pick apps where the side bar hides automatically</string>
+
+    <!-- Launch mode (shared by Bubble and Side bar, separate from Dock) -->
+    <string name="radial_launch_mode_title">App launch mode</string>
+    <string name="launch_mode_default_title">Default mode</string>
+    <string name="launch_mode_normal">Normal</string>
+    <string name="launch_mode_normal_desc">Open apps full screen in standard Android mode</string>
+    <string name="launch_mode_floating">Floating</string>
+    <string name="launch_mode_floating_desc">Open apps in a freeform floating window (same as Dock)</string>
+    <string name="launch_mode_style_title">Floating window size</string>
+    <string name="launch_mode_style_standard">Standard</string>
+    <string name="launch_mode_style_standard_desc">Medium centered floating window</string>
+    <string name="launch_mode_style_portrait">Portrait</string>
+    <string name="launch_mode_style_portrait_desc">Tall phone-shaped floating window</string>
+    <string name="launch_mode_style_maximized">Maximized</string>
+    <string name="launch_mode_style_maximized_desc">Fill the screen as a freeform window</string>
+    <string name="launch_mode_apps_title">Per-app launch mode</string>
+    <string name="launch_mode_apps_none">All apps use default (%1$s)</string>
+    <string name="launch_mode_apps_count">%1$d floating · %2$d normal overridden</string>
+    <string name="launch_mode_sheet_title">App launch mode</string>
+    <string name="launch_mode_sheet_subtitle">Applies to Bubble &amp; Side bar only (separate from Dock)</string>
+    <string name="launch_mode_chip_default">Default</string>
+    <string name="launch_mode_chip_normal">Normal</string>
+    <string name="launch_mode_chip_floating">Float</string>
+    <string name="launch_mode_freeform_hint">Floating windows require \"Enable freeform windows\" in Developer Options if your device disables it by default.</string>
 </resources>

@@ -218,6 +218,13 @@ fun HomeScreen() {
     var sidebarHideInApps by remember { mutableStateOf(Prefs.sidebarHideInApps(context)) }
     var showSidebarHideAppsPicker by remember { mutableStateOf(false) }
 
+    // Shared Radial launch mode (Bubble + Side bar, separate from Dock)
+    var defaultLaunchMode by remember { mutableStateOf(Prefs.defaultLaunchMode(context)) }
+    var floatingStyle by remember { mutableStateOf(Prefs.floatingStyle(context)) }
+    var launchAppFloating by remember { mutableStateOf(Prefs.launchAppFloating(context)) }
+    var launchAppNormal by remember { mutableStateOf(Prefs.launchAppNormal(context)) }
+    var showLaunchModeSheet by remember { mutableStateOf(false) }
+
     fun syncHostAfterToggle(bubbleOn: Boolean, sidebarOn: Boolean) {
         if (bubbleOn || sidebarOn) {
             if (canOverlay && hasAccessibility && !running) {
@@ -506,6 +513,19 @@ fun HomeScreen() {
                                 }
                             }
                             item {
+                                Section(stringResource(R.string.radial_launch_mode_title)) {
+                                    LaunchModeCard(
+                                        defaultMode = defaultLaunchMode,
+                                        onDefaultMode = { defaultLaunchMode = it; Prefs.setDefaultLaunchMode(context, it) },
+                                        floatingStyle = floatingStyle,
+                                        onFloatingStyle = { floatingStyle = it; Prefs.setFloatingStyle(context, it) },
+                                        floatingOverridesCount = launchAppFloating.size,
+                                        normalOverridesCount = launchAppNormal.size,
+                                        onOpenAppList = { showLaunchModeSheet = true },
+                                    )
+                                }
+                            }
+                            item {
                                 Section(stringResource(R.string.recents_title)) {
                                     RecentsCard(
                                         showRecents = showRecents,
@@ -574,6 +594,22 @@ fun HomeScreen() {
             limit = null,
             showOrder = false,
             countLabel = { if (it == 0) res.getString(R.string.hide_in_picker_none) else res.getQuantityString(R.plurals.hidden_in_apps, it, it) },
+        )
+    }
+
+    if (showLaunchModeSheet) {
+        LaunchModeSheet(
+            loading = !appsLoaded,
+            apps = apps.filter { it.isApp },
+            defaultMode = defaultLaunchMode,
+            floatingApps = launchAppFloating,
+            normalApps = launchAppNormal,
+            onSetOverride = { pkg, mode ->
+                val (floating, normal) = Prefs.setLaunchAppOverride(context, pkg, mode)
+                launchAppFloating = floating
+                launchAppNormal = normal
+            },
+            onDismiss = { showLaunchModeSheet = false },
         )
     }
 

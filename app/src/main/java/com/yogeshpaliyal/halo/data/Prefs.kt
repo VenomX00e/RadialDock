@@ -81,6 +81,12 @@ object Prefs {
     const val KEY_SIDEBAR_HIDE_FULLSCREEN = "radial_sidebar_hide_fullscreen"
     const val KEY_SIDEBAR_HIDE_IN_APPS = "radial_sidebar_hide_in_apps"
 
+    // Shared Radial launch mode (Bubble + Side Bar, separate from Dock)
+    const val KEY_LAUNCH_DEFAULT_MODE = "radial_launch_default_mode"
+    const val KEY_LAUNCH_FLOATING_STYLE = "radial_launch_floating_style"
+    const val KEY_LAUNCH_APP_FLOATING = "radial_launch_app_floating"
+    const val KEY_LAUNCH_APP_NORMAL = "radial_launch_app_normal"
+
     const val SIDEBAR_SAFE_HEIGHT_DP = 200
     const val SIDEBAR_MIN_HEIGHT_DP = 48
     const val SIDEBAR_MAX_HEIGHT_DP = 320
@@ -452,5 +458,53 @@ object Prefs {
         val next = sidebarHideInApps(context).toMutableSet().apply { if (!remove(pkg)) add(pkg) }
         sp(context).edit { putStringSet(KEY_SIDEBAR_HIDE_IN_APPS, next) }
         return next
+    }
+
+    // --- Shared Radial launch mode (Bubble + Side Bar, separate from Dock) ---
+    fun defaultLaunchMode(context: Context): RadialLaunchMode =
+        sp(context).getString(KEY_LAUNCH_DEFAULT_MODE, null)
+            ?.let { runCatching { RadialLaunchMode.valueOf(it) }.getOrNull() }
+            ?: RadialLaunchMode.NORMAL
+    fun setDefaultLaunchMode(context: Context, mode: RadialLaunchMode) =
+        sp(context).edit { putString(KEY_LAUNCH_DEFAULT_MODE, mode.name) }
+
+    fun floatingStyle(context: Context): RadialFloatingStyle =
+        sp(context).getString(KEY_LAUNCH_FLOATING_STYLE, null)
+            ?.let { runCatching { RadialFloatingStyle.valueOf(it) }.getOrNull() }
+            ?: RadialFloatingStyle.STANDARD
+    fun setFloatingStyle(context: Context, style: RadialFloatingStyle) =
+        sp(context).edit { putString(KEY_LAUNCH_FLOATING_STYLE, style.name) }
+
+    fun launchAppFloating(context: Context): Set<String> =
+        sp(context).getStringSet(KEY_LAUNCH_APP_FLOATING, emptySet()).orEmpty()
+
+    fun launchAppNormal(context: Context): Set<String> =
+        sp(context).getStringSet(KEY_LAUNCH_APP_NORMAL, emptySet()).orEmpty()
+
+    /** Returns the effective launch mode for [pkg] when opened from Bubble or Side Bar. */
+    fun effectiveLaunchMode(context: Context, pkg: String): RadialLaunchMode = when (pkg) {
+        in launchAppFloating(context) -> RadialLaunchMode.FLOATING
+        in launchAppNormal(context) -> RadialLaunchMode.NORMAL
+        else -> defaultLaunchMode(context)
+    }
+
+    /** Sets or clears ([mode] == null) a per-app launch-mode override for Radial only. */
+    fun setLaunchAppOverride(
+        context: Context,
+        pkg: String,
+        mode: RadialLaunchMode?,
+    ): Pair<Set<String>, Set<String>> {
+        val floating = launchAppFloating(context).toMutableSet().apply { remove(pkg) }
+        val normal = launchAppNormal(context).toMutableSet().apply { remove(pkg) }
+        when (mode) {
+            RadialLaunchMode.FLOATING -> floating.add(pkg)
+            RadialLaunchMode.NORMAL -> normal.add(pkg)
+            null -> Unit
+        }
+        sp(context).edit {
+            putStringSet(KEY_LAUNCH_APP_FLOATING, floating)
+            putStringSet(KEY_LAUNCH_APP_NORMAL, normal)
+        }
+        return floating to normal
     }
 }

@@ -238,7 +238,23 @@ class AppRepository(context: Context) {
         } else if (app.isShortcut) {
             Shortcuts.get(context, app.key)?.let { Shortcuts.open(context, it) } ?: false
         } else {
-            launcherApps.startMainActivity(app.component, app.user, null, null)
+            val options = if (Prefs.effectiveLaunchMode(context, app.packageName) == RadialLaunchMode.FLOATING) {
+                val dockDp = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+                    .getString("dock_height", "56")?.toIntOrNull() ?: 56
+                val dockPx = cu.axel.smartdock.utils.Utils.dpToPx(context, dockDp)
+                val dockMode = Prefs.floatingStyle(context).dockMode
+                runCatching {
+                    cu.axel.smartdock.utils.AppUtils.makeActivityOptions(
+                        context,
+                        dockMode,
+                        dockPx,
+                        android.view.Display.DEFAULT_DISPLAY,
+                    ).toBundle()
+                }.getOrNull()
+            } else {
+                null
+            }
+            launcherApps.startMainActivity(app.component, app.user, null, options)
             true
         }
     } catch (_: ActivityNotFoundException) {
