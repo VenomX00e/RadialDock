@@ -56,7 +56,14 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
     private lateinit var statusTitle: TextView
     private lateinit var statusSummary: TextView
     private lateinit var statusChevron: ImageView
-    private lateinit var topTabs: com.google.android.material.tabs.TabLayout
+    private lateinit var topTabs: android.widget.FrameLayout
+    private lateinit var tabIndicator: View
+    private lateinit var tabBtnDock: LinearLayout
+    private lateinit var tabBtnRadial: LinearLayout
+    private lateinit var tabIconDock: ImageView
+    private lateinit var tabIconRadial: ImageView
+    private lateinit var tabLabelDock: TextView
+    private lateinit var tabLabelRadial: TextView
     private var selectedTab = TAB_DOCK
     private var canDrawOverOtherApps = false
     private var hasStoragePermission = false
@@ -67,6 +74,13 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
         setContentView(R.layout.activity_settings)
         sharedPreferences = PreferenceManager.getDefaultSharedPreferences(this)
         topTabs = findViewById(R.id.top_tabs)
+        tabIndicator = findViewById(R.id.tab_indicator)
+        tabBtnDock = findViewById(R.id.tab_btn_dock)
+        tabBtnRadial = findViewById(R.id.tab_btn_radial)
+        tabIconDock = findViewById(R.id.tab_icon_dock)
+        tabIconRadial = findViewById(R.id.tab_icon_radial)
+        tabLabelDock = findViewById(R.id.tab_label_dock)
+        tabLabelRadial = findViewById(R.id.tab_label_radial)
         statusCard = findViewById(R.id.dock_status_card)
         statusIcon = findViewById(R.id.dock_status_icon)
         statusTitle = findViewById(R.id.dock_status_title)
@@ -76,19 +90,17 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
             it.startAnimation(AnimationUtils.loadAnimation(this, R.anim.bounce))
             showPermissionsDialog()
         }
-        topTabs.addTab(topTabs.newTab().setText(R.string.tab_dock))
-        topTabs.addTab(topTabs.newTab().setText(R.string.tab_radial))
         selectedTab = savedInstanceState?.getInt(STATE_TAB)
             ?: intent?.getIntExtra(EXTRA_OPEN_TAB, TAB_DOCK)
             ?: TAB_DOCK
-        topTabs.getTabAt(selectedTab)?.select()
-        topTabs.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) {
-                switchTab(tab.position)
+        tabBtnDock.setOnClickListener { switchTab(TAB_DOCK) }
+        tabBtnRadial.setOnClickListener { switchTab(TAB_RADIAL) }
+        topTabs.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft) {
+                updateTabBar(animate = false)
             }
-            override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
-            override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
-        })
+        }
+        topTabs.post { updateTabBar(animate = false) }
         var launchCount = sharedPreferences.getInt("launch_count", 0)
         if (launchCount != -1 && launchCount < 5)
             sharedPreferences.edit { putInt("launch_count", ++launchCount) }
@@ -161,14 +173,51 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
         super.onNewIntent(intent)
         val tab = intent.getIntExtra(EXTRA_OPEN_TAB, -1)
         if (tab == TAB_DOCK || tab == TAB_RADIAL) {
-            topTabs.getTabAt(tab)?.select()
+            switchTab(tab)
         }
+    }
+
+    private fun updateTabBar(animate: Boolean) {
+        val innerWidth = topTabs.width - topTabs.paddingStart - topTabs.paddingEnd
+        if (innerWidth > 0) {
+            val halfWidth = innerWidth / 2
+            val lp = tabIndicator.layoutParams
+            if (lp.width != halfWidth) {
+                lp.width = halfWidth
+                tabIndicator.layoutParams = lp
+            }
+            val targetX = if (selectedTab == TAB_RADIAL) halfWidth.toFloat() else 0f
+            tabIndicator.animate().cancel()
+            if (animate) {
+                tabIndicator.animate()
+                    .translationX(targetX)
+                    .setDuration(200L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator())
+                    .start()
+            } else {
+                tabIndicator.translationX = targetX
+            }
+        }
+        val activeColor = ContextCompat.getColor(this, R.color.ubk_accent_bright)
+        val inactiveColor = ContextCompat.getColor(this, R.color.ubk_chevron)
+        val dockSelected = selectedTab == TAB_DOCK
+        tabLabelDock.setTextColor(if (dockSelected) activeColor else inactiveColor)
+        ImageViewCompat.setImageTintList(
+            tabIconDock,
+            ColorStateList.valueOf(if (dockSelected) activeColor else inactiveColor),
+        )
+        tabLabelRadial.setTextColor(if (!dockSelected) activeColor else inactiveColor)
+        ImageViewCompat.setImageTintList(
+            tabIconRadial,
+            ColorStateList.valueOf(if (!dockSelected) activeColor else inactiveColor),
+        )
     }
 
     private fun switchTab(tab: Int) {
         if (tab == selectedTab && supportFragmentManager.backStackEntryCount == 0) return
         val forward = tab > selectedTab
         selectedTab = tab
+        updateTabBar(animate = true)
         if (supportFragmentManager.backStackEntryCount > 0) {
             supportFragmentManager.popBackStack(
                 null,
