@@ -155,19 +155,39 @@ fun AppIcon(app: AppEntry, size: Dp, alpha: Float = 1f) {
 
 @Composable
 fun HeroCard(
-    running: Boolean,
+    bubbleEnabled: Boolean,
+    sidebarEnabled: Boolean,
     canOverlay: Boolean,
     favorites: List<AppEntry>,
-    onToggle: (Boolean) -> Unit,
+    onToggleBubble: (Boolean) -> Unit,
+    onToggleSidebar: (Boolean) -> Unit,
 ) {
+    val active = canOverlay && (bubbleEnabled || sidebarEnabled)
+    val titleRes = when {
+        !canOverlay -> R.string.hero_off
+        bubbleEnabled && sidebarEnabled -> R.string.hero_both_on
+        bubbleEnabled -> R.string.hero_on
+        sidebarEnabled -> R.string.hero_sidebar_on
+        else -> R.string.hero_off
+    }
+    val subtitleRes = when {
+        !canOverlay -> R.string.hero_need_overlay
+        active -> R.string.hero_dual_hint
+        else -> R.string.hero_off_hint
+    }
+    val contentColor = if (active) MaterialTheme.colorScheme.onTertiaryContainer
+    else MaterialTheme.colorScheme.onSurface
+    val subtleColor = if (active) MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
+    else MaterialTheme.colorScheme.onSurfaceVariant
+
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = if (running) MaterialTheme.colorScheme.tertiaryContainer
+            containerColor = if (active) MaterialTheme.colorScheme.tertiaryContainer
             else MaterialTheme.colorScheme.surface,
         ),
         border = androidx.compose.foundation.BorderStroke(
             width = DockStyle.CardStrokeWidth,
-            color = if (running) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outline,
+            color = if (active) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outline,
         ),
         shape = DockStyle.StatusCardShape,
     ) {
@@ -175,42 +195,82 @@ fun HeroCard(
             Column(
                 Modifier
                     .weight(1f)
-                    .padding(start = 20.dp, top = 20.dp, bottom = 20.dp),
+                    .padding(start = 20.dp, end = 4.dp, top = 20.dp, bottom = 18.dp),
             ) {
                 Text(
-                    stringResource(if (running) R.string.hero_on else R.string.hero_off),
+                    stringResource(titleRes),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (running) MaterialTheme.colorScheme.onTertiaryContainer
-                    else MaterialTheme.colorScheme.onSurface,
+                    color = contentColor,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(subtitleRes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = subtleColor,
+                )
+                Spacer(Modifier.height(14.dp))
+                HeroToggleRow(
+                    label = stringResource(R.string.hero_toggle_bubble),
+                    checked = canOverlay && bubbleEnabled,
+                    labelColor = contentColor,
+                    onCheckedChange = onToggleBubble,
                 )
                 Spacer(Modifier.height(6.dp))
-                Text(
-                    when {
-                        !canOverlay -> stringResource(R.string.hero_need_overlay)
-                        running -> stringResource(R.string.hero_running)
-                        else -> stringResource(R.string.hero_off_hint)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (running) MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                HeroToggleRow(
+                    label = stringResource(R.string.hero_toggle_sidebar),
+                    checked = canOverlay && sidebarEnabled,
+                    labelColor = contentColor,
+                    onCheckedChange = onToggleSidebar,
                 )
-                Spacer(Modifier.height(16.dp))
-                Switch(checked = running, onCheckedChange = onToggle)
             }
             RadialPreview(
                 favorites = favorites.map { rememberIcon(it) },
+                showBubble = !canOverlay || bubbleEnabled || !sidebarEnabled,
+                showSidebar = canOverlay && sidebarEnabled,
                 modifier = Modifier
-                    .width(170.dp)
+                    .width(156.dp)
                     .height(250.dp),
             )
         }
     }
 }
 
-/** A miniature of the real menu: bubble on the right, favourites inside, recents outside. */
 @Composable
-fun RadialPreview(favorites: List<ImageBitmap?>, modifier: Modifier = Modifier) {
+private fun HeroToggleRow(
+    label: String,
+    checked: Boolean,
+    labelColor: Color,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 2.dp, horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Medium,
+            color = labelColor,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+/** A miniature of the real menu: bubble and/or side bar handle on the right, favourites inside, recents outside. */
+@Composable
+fun RadialPreview(
+    favorites: List<ImageBitmap?>,
+    showBubble: Boolean = true,
+    showSidebar: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
     val band = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f)
     val emptySlot = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
     val recent = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f)
@@ -259,10 +319,22 @@ fun RadialPreview(favorites: List<ImageBitmap?>, modifier: Modifier = Modifier) 
                 drawCircle(emptySlot, radius = icon / 2f * 0.85f, center = c, style = Stroke(1.5.dp.toPx()))
             }
         }
-        val b = 20.dp.toPx()
-        drawCircle(bubble, radius = b, center = Offset(cx, cy))
-        drawCircle(bubbleRing, radius = b * 0.58f, center = Offset(cx, cy), style = Stroke(b * 0.12f))
-        drawCircle(bubbleDot, radius = b * 0.18f, center = Offset(cx, cy))
+        if (showSidebar) {
+            val barW = 8.dp.toPx()
+            val barH = 104.dp.toPx()
+            drawRoundRect(
+                color = bubble.copy(alpha = 0.9f),
+                topLeft = Offset(size.width - barW, cy - barH / 2f),
+                size = Size(barW + 4.dp.toPx(), barH),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barW / 2f, barW / 2f),
+            )
+        }
+        if (showBubble) {
+            val b = 20.dp.toPx()
+            drawCircle(bubble, radius = b, center = Offset(cx, cy))
+            drawCircle(bubbleRing, radius = b * 0.58f, center = Offset(cx, cy), style = Stroke(b * 0.12f))
+            drawCircle(bubbleDot, radius = b * 0.18f, center = Offset(cx, cy))
+        }
     }
 }
 

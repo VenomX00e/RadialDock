@@ -364,15 +364,30 @@ fun HomeScreen() {
                         Page.HOME -> {
                             item {
                                 HeroCard(
-                                    running = running,
+                                    bubbleEnabled = running && bubbleEnabled,
+                                    sidebarEnabled = running && sidebarEnabled,
                                     canOverlay = canOverlay && hasAccessibility,
                                     favorites = favoriteEntries,
-                                    onToggle = { on ->
+                                    onToggleBubble = { on ->
                                         when {
                                             !canOverlay -> context.startActivity(DeviceUtils.overlaySettingsIntent(context))
                                             !hasAccessibility -> context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                                            on -> RadialHost.start(context, wake = true)
-                                            else -> RadialHost.stop(context)
+                                            else -> {
+                                                bubbleEnabled = on
+                                                Prefs.setBubbleEnabled(context, on)
+                                                syncHostAfterToggle(bubbleOn = on, sidebarOn = sidebarEnabled)
+                                            }
+                                        }
+                                    },
+                                    onToggleSidebar = { on ->
+                                        when {
+                                            !canOverlay -> context.startActivity(DeviceUtils.overlaySettingsIntent(context))
+                                            !hasAccessibility -> context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                                            else -> {
+                                                sidebarEnabled = on
+                                                Prefs.setSidebarEnabled(context, on)
+                                                syncHostAfterToggle(bubbleOn = bubbleEnabled, sidebarOn = on)
+                                            }
                                         }
                                     },
                                 )

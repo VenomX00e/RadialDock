@@ -4,6 +4,13 @@
     <string name="bubble_enabled_title">Enable bubble</string>
     <string name="bubble_enabled_body">Show the draggable floating edge bubble</string>
 
+    <!-- Hero card dual toggles -->
+    <string name="hero_both_on">Bubble &amp; side bar on</string>
+    <string name="hero_sidebar_on">Side bar is on</string>
+    <string name="hero_dual_hint">Toggle bubble and side bar independently.</string>
+    <string name="hero_toggle_bubble">Bubble</string>
+    <string name="hero_toggle_sidebar">Side bar</string>
+
     <!-- Side Bar section -->
     <string name="sidebar_title">Side bar</string>
     <string name="sidebar_enabled_title">Enable side bar</string>
