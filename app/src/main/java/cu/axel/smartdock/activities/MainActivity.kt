@@ -56,6 +56,8 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
     private lateinit var statusTitle: TextView
     private lateinit var statusSummary: TextView
     private lateinit var statusChevron: ImageView
+    private lateinit var topTabs: com.google.android.material.tabs.TabLayout
+    private var selectedTab = TAB_DOCK
     private var canDrawOverOtherApps = false
     private var hasStoragePermission = false
     private var settingsOverlaysAllowed = false
@@ -64,6 +66,7 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
         sharedPreferences = PreferenceManager.getDefaultSharedPreferences(this)
+        topTabs = findViewById(R.id.top_tabs)
         statusCard = findViewById(R.id.dock_status_card)
         statusIcon = findViewById(R.id.dock_status_icon)
         statusTitle = findViewById(R.id.dock_status_title)
@@ -73,6 +76,19 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
             it.startAnimation(AnimationUtils.loadAnimation(this, R.anim.bounce))
             showPermissionsDialog()
         }
+        topTabs.addTab(topTabs.newTab().setText(R.string.tab_dock))
+        topTabs.addTab(topTabs.newTab().setText(R.string.tab_radial))
+        selectedTab = savedInstanceState?.getInt(STATE_TAB)
+            ?: intent?.getIntExtra(EXTRA_OPEN_TAB, TAB_DOCK)
+            ?: TAB_DOCK
+        topTabs.getTabAt(selectedTab)?.select()
+        topTabs.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) {
+                switchTab(tab.position)
+            }
+            override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
+            override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
+        })
         var launchCount = sharedPreferences.getInt("launch_count", 0)
         if (launchCount != -1 && launchCount < 5)
             sharedPreferences.edit { putInt("launch_count", ++launchCount) }
@@ -80,9 +96,9 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
             DonateDialog(this)
         }
         if (savedInstanceState == null) {
-            supportFragmentManager.beginTransaction()
-                .replace(R.id.settings_container, PreferencesFragment())
-                .commit()
+            showRootTab(selectedTab)
+        } else {
+            updateChrome()
         }
         supportFragmentManager.registerFragmentLifecycleCallbacks(
             object : androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks() {
@@ -108,10 +124,7 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
             false
         )
         supportFragmentManager.addOnBackStackChangedListener {
-            val isRoot = supportFragmentManager.backStackEntryCount == 0
-            statusCard.visibility = if (isRoot) View.VISIBLE else View.GONE
-            supportActionBar?.setDisplayHomeAsUpEnabled(!isRoot)
-            if (isRoot) supportActionBar?.title = getString(R.string.app_name)
+            updateChrome()
         }
         updateStatusCard()
         if (!DeviceUtils.hasStoragePermission(this)) {
@@ -137,6 +150,51 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
             Log.e(packageName, "dead")
         }
 
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt(STATE_TAB, selectedTab)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val tab = intent.getIntExtra(EXTRA_OPEN_TAB, -1)
+        if (tab == TAB_DOCK || tab == TAB_RADIAL) {
+            topTabs.getTabAt(tab)?.select()
+        }
+    }
+
+    private fun switchTab(tab: Int) {
+        if (tab == selectedTab && supportFragmentManager.backStackEntryCount == 0) return
+        selectedTab = tab
+        if (supportFragmentManager.backStackEntryCount > 0) {
+            supportFragmentManager.popBackStack(
+                null,
+                androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE,
+            )
+        }
+        showRootTab(tab)
+    }
+
+    private fun showRootTab(tab: Int) {
+        val fragment = if (tab == TAB_RADIAL) {
+            cu.axel.smartdock.fragments.RadialFragment()
+        } else {
+            PreferencesFragment()
+        }
+        supportFragmentManager.beginTransaction()
+            .replace(R.id.settings_container, fragment)
+            .commit()
+        updateChrome()
+    }
+
+    private fun updateChrome() {
+        val isRoot = supportFragmentManager.backStackEntryCount == 0
+        topTabs.visibility = if (isRoot) View.VISIBLE else View.GONE
+        statusCard.visibility = if (isRoot && selectedTab == TAB_DOCK) View.VISIBLE else View.GONE
+        supportActionBar?.setDisplayHomeAsUpEnabled(!isRoot)
+        if (isRoot) supportActionBar?.title = getString(R.string.app_name)
     }
 
     override fun onPreferenceStartFragment(
