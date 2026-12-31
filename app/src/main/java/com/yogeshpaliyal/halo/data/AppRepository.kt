@@ -280,16 +280,13 @@ class AppRepository(context: Context) {
     private fun isAppAlreadyOpen(app: AppEntry): Boolean {
         val pkg = app.packageName
         if (pkg.isEmpty()) return false
-        runningTasksOrNull()?.let { tasks ->
-            return tasks.any { task ->
-                task.isRunning &&
-                    task.baseActivity?.packageName == pkg &&
-                    taskMatchesUser(task, app.user)
-            }
+        val tasks = runningTasksOrNull() ?: return false
+        return tasks.any { task ->
+            task.isRunning &&
+                task.numActivities > 0 &&
+                task.baseActivity?.packageName == pkg &&
+                taskMatchesUser(task, app.user)
         }
-        // UsageStatsManager only covers the personal profile.
-        if (app.user != me) return false
-        return isOpenInUsageEvents(pkg)
     }
 
     @Suppress("DEPRECATION")
@@ -321,32 +318,6 @@ class AppRepository(context: Context) {
         val targetUserId = runCatching { userIdentifierMethod?.invoke(user) as? Int }.getOrNull()
             ?: return true
         return taskUserId == targetUserId
-    }
-
-    @Suppress("DEPRECATION")
-    private fun isOpenInUsageEvents(pkg: String): Boolean {
-        if (!cu.axel.smartdock.utils.DeviceUtils.hasUsageAccess(context)) return false
-        val usm = context.getSystemService(UsageStatsManager::class.java) ?: return false
-        val end = System.currentTimeMillis()
-        val events = runCatching {
-            usm.queryEvents(end - TimeUnit.DAYS.toMillis(1), end)
-        }.getOrNull() ?: return false
-        val liveScreens = HashMap<String, Boolean>()
-        val event = UsageEvents.Event()
-        while (events.hasNextEvent()) {
-            events.getNextEvent(event)
-            if (event.packageName != pkg) continue
-            val screen = event.className ?: continue
-            if (excludedFromRecents(pkg, screen)) continue
-            when (event.eventType) {
-                UsageEvents.Event.MOVE_TO_FOREGROUND,
-                UsageEvents.Event.MOVE_TO_BACKGROUND,
-                UsageEvents.Event.ACTIVITY_STOPPED,
-                -> liveScreens[screen] = true
-                ACTIVITY_DESTROYED -> liveScreens[screen] = false
-            }
-        }
-        return liveScreens.containsValue(true)
     }
 
     private fun toEntry(info: LauncherActivityInfo, user: UserHandle): AppEntry {
