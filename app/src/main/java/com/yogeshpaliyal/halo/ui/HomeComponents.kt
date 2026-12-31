@@ -162,10 +162,14 @@ fun HeroCard(
 ) {
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = if (running) MaterialTheme.colorScheme.primaryContainer
+            containerColor = if (running) MaterialTheme.colorScheme.tertiaryContainer
             else MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
-        shape = RoundedCornerShape(28.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = if (running) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outline,
+        ),
+        shape = RoundedCornerShape(24.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(
@@ -177,6 +181,8 @@ fun HeroCard(
                     stringResource(if (running) R.string.hero_on else R.string.hero_off),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
+                    color = if (running) MaterialTheme.colorScheme.onTertiaryContainer
+                    else MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -186,7 +192,8 @@ fun HeroCard(
                         else -> stringResource(R.string.hero_off_hint)
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (running) MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(16.dp))
                 Switch(checked = running, onCheckedChange = onToggle)

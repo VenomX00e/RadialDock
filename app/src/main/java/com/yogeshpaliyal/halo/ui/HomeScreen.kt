@@ -280,8 +280,32 @@ fun HomeScreen() {
                 modifier = Modifier.weight(1f),
                 transitionSpec = {
                     val forward = targetState != Page.HOME
-                    (slideInHorizontally { w -> if (forward) w / 4 else -w / 4 } + fadeIn()) togetherWith
-                        (slideOutHorizontally { w -> if (forward) -w / 4 else w / 4 } + fadeOut())
+                    val duration = 200
+                    val enterOffset = if (forward) { w: Int -> (w * 0.25f).toInt() } else { w: Int -> -(w * 0.20f).toInt() }
+                    val exitOffset = if (forward) { w: Int -> -(w * 0.15f).toInt() } else { w: Int -> (w * 0.20f).toInt() }
+                    (slideInHorizontally(
+                        animationSpec = androidx.compose.animation.core.tween(
+                            durationMillis = duration,
+                            easing = androidx.compose.animation.core.LinearOutSlowInEasing,
+                        ),
+                        initialOffsetX = enterOffset,
+                    ) + fadeIn(
+                        animationSpec = androidx.compose.animation.core.tween(
+                            durationMillis = duration,
+                            easing = androidx.compose.animation.core.LinearOutSlowInEasing,
+                        ),
+                    )) togetherWith (slideOutHorizontally(
+                        animationSpec = androidx.compose.animation.core.tween(
+                            durationMillis = duration,
+                            easing = androidx.compose.animation.core.FastOutLinearInEasing,
+                        ),
+                        targetOffsetX = exitOffset,
+                    ) + fadeOut(
+                        animationSpec = androidx.compose.animation.core.tween(
+                            durationMillis = duration,
+                            easing = androidx.compose.animation.core.FastOutLinearInEasing,
+                        ),
+                    ))
                 },
                 label = "page",
             ) { current ->

@@ -167,6 +167,7 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
 
     private fun switchTab(tab: Int) {
         if (tab == selectedTab && supportFragmentManager.backStackEntryCount == 0) return
+        val forward = tab > selectedTab
         selectedTab = tab
         if (supportFragmentManager.backStackEntryCount > 0) {
             supportFragmentManager.popBackStack(
@@ -174,18 +175,24 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
                 androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE,
             )
         }
-        showRootTab(tab)
+        showRootTab(tab, animate = true, forward = forward)
     }
 
-    private fun showRootTab(tab: Int) {
+    private fun showRootTab(tab: Int, animate: Boolean = false, forward: Boolean = true) {
         val fragment = if (tab == TAB_RADIAL) {
             cu.axel.smartdock.fragments.RadialFragment()
         } else {
             PreferencesFragment()
         }
-        supportFragmentManager.beginTransaction()
-            .replace(R.id.settings_container, fragment)
-            .commit()
+        val tx = supportFragmentManager.beginTransaction()
+        if (animate) {
+            if (forward) {
+                tx.setCustomAnimations(R.anim.enter_from_right, R.anim.exit_to_left)
+            } else {
+                tx.setCustomAnimations(R.anim.enter_from_left, R.anim.exit_to_right)
+            }
+        }
+        tx.replace(R.id.settings_container, fragment).commit()
         updateChrome()
     }
 
