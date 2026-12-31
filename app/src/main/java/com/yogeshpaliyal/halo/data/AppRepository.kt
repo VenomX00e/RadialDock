@@ -1,5 +1,6 @@
 package com.yogeshpaliyal.halo.data
 
+import android.app.ActivityManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.ActivityNotFoundException
@@ -228,7 +229,11 @@ class AppRepository(context: Context) {
             .toList()
     }
 
-    /** Opens [app] in its own profile, resuming its task if it is already running. */
+    /**
+     * Opens [app] in its own profile. If it already has a live task in Recents, resumes it
+     * without ActivityOptions so its current windowing mode is preserved regardless of the
+     * configured default or per-app launch mode.
+     */
     fun launch(app: AppEntry): Boolean = try {
         val action = app.action
         if (app.isFolder) {
@@ -238,7 +243,10 @@ class AppRepository(context: Context) {
         } else if (app.isShortcut) {
             Shortcuts.get(context, app.key)?.let { Shortcuts.open(context, it) } ?: false
         } else {
-            val options = if (Prefs.effectiveLaunchMode(context, app.packageName) == RadialLaunchMode.FLOATING) {
+            val useFloating =
+                Prefs.effectiveLaunchMode(context, app.packageName) == RadialLaunchMode.FLOATING &&
+                    !isAppAlreadyOpen(app)
+            val options = if (useFloating) {
                 val dockDp = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
                     .getString("dock_height", "56")?.toIntOrNull() ?: 56
                 val dockPx = cu.axel.smartdock.utils.Utils.dpToPx(context, dockDp)
@@ -264,6 +272,81 @@ class AppRepository(context: Context) {
     } catch (_: IllegalStateException) {
         // Profile locked or being removed.
         false
+    }
+
+    @Volatile
+    private var amWrapper: cu.axel.smartdock.wrappers.ActivityManagerWrapper? = null
+
+    private fun isAppAlreadyOpen(app: AppEntry): Boolean {
+        val pkg = app.packageName
+        if (pkg.isEmpty()) return false
+        runningTasksOrNull()?.let { tasks ->
+            return tasks.any { task ->
+                task.isRunning &&
+                    task.baseActivity?.packageName == pkg &&
+                    taskMatchesUser(task, app.user)
+            }
+        }
+        // UsageStatsManager only covers the personal profile.
+        if (app.user != me) return false
+        return isOpenInUsageEvents(pkg)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun runningTasksOrNull(): List<ActivityManager.RunningTaskInfo>? {
+        if (cu.axel.smartdock.utils.AppUtils.isSystemApp(context, context.packageName)) {
+            val am = context.getSystemService(ActivityManager::class.java) ?: return null
+            return runCatching { am.getRunningTasks(MAX_RUNNING_TASKS) }.getOrNull()
+        }
+        if (cu.axel.smartdock.utils.DeviceUtils.hasShizukuPermission()) {
+            val wrapper = getActivityManagerWrapper() ?: return null
+            val tasks = runCatching { wrapper.getRunningTasks(MAX_RUNNING_TASKS) }.getOrNull()
+                ?: return null
+            return if (wrapper.isAlive()) tasks else null
+        }
+        return null
+    }
+
+    private fun getActivityManagerWrapper(): cu.axel.smartdock.wrappers.ActivityManagerWrapper? {
+        val current = amWrapper
+        if (current != null && current.isAlive()) return current
+        return runCatching {
+            cu.axel.smartdock.wrappers.ActivityManagerWrapper().also { amWrapper = it }
+        }.getOrNull()?.takeIf { it.isAlive() }
+    }
+
+    private fun taskMatchesUser(task: ActivityManager.RunningTaskInfo, user: UserHandle?): Boolean {
+        if (user == null) return true
+        val taskUserId = runCatching { taskUserIdField?.getInt(task) }.getOrNull() ?: return true
+        val targetUserId = runCatching { userIdentifierMethod?.invoke(user) as? Int }.getOrNull()
+            ?: return true
+        return taskUserId == targetUserId
+    }
+
+    @Suppress("DEPRECATION")
+    private fun isOpenInUsageEvents(pkg: String): Boolean {
+        if (!cu.axel.smartdock.utils.DeviceUtils.hasUsageAccess(context)) return false
+        val usm = context.getSystemService(UsageStatsManager::class.java) ?: return false
+        val end = System.currentTimeMillis()
+        val events = runCatching {
+            usm.queryEvents(end - TimeUnit.DAYS.toMillis(1), end)
+        }.getOrNull() ?: return false
+        val liveScreens = HashMap<String, Boolean>()
+        val event = UsageEvents.Event()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            if (event.packageName != pkg) continue
+            val screen = event.className ?: continue
+            if (excludedFromRecents(pkg, screen)) continue
+            when (event.eventType) {
+                UsageEvents.Event.MOVE_TO_FOREGROUND,
+                UsageEvents.Event.MOVE_TO_BACKGROUND,
+                UsageEvents.Event.ACTIVITY_STOPPED,
+                -> liveScreens[screen] = true
+                ACTIVITY_DESTROYED -> liveScreens[screen] = false
+            }
+        }
+        return liveScreens.containsValue(true)
     }
 
     private fun toEntry(info: LauncherActivityInfo, user: UserHandle): AppEntry {
@@ -310,6 +393,14 @@ class AppRepository(context: Context) {
          * the SDK doesn't expose the name, but usage data does include these events.
          */
         const val ACTIVITY_DESTROYED = 24
+        const val MAX_RUNNING_TASKS = 50
+
+        val taskUserIdField by lazy {
+            runCatching { ActivityManager.RunningTaskInfo::class.java.getField("userId") }.getOrNull()
+        }
+        val userIdentifierMethod by lazy {
+            runCatching { UserHandle::class.java.getMethod("getIdentifier") }.getOrNull()
+        }
     }
 
     /** True if this activity is declared with excludeFromRecents. */
