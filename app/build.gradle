@@ -9,7 +9,7 @@ android {
     namespace "cu.axel.smartdock"
 
     defaultConfig {
-        applicationId "cu.axel.smartdock.pro"
+        applicationId "cu.axel.radialdock"
         minSdk 30
         targetSdk 36
         versionCode 1150
@@ -17,6 +17,15 @@ android {
     }
 
     signingConfigs {
+        // Fixed project keystore committed so local and GitHub Actions builds share
+        // the same signature and can update in place without uninstalling.
+        // Override with SIGNING_KEYSTORE_* GitHub Secrets for a private release key.
+        fixed {
+            storeFile rootProject.file("keystore/radialdock.jks")
+            storePassword "radialdock"
+            keyAlias "radialdock"
+            keyPassword "radialdock"
+        }
         release {
             def keystorePath = System.getenv("SIGNING_KEYSTORE_FILE")
             if (keystorePath && file(keystorePath).exists()) {
@@ -30,7 +39,7 @@ android {
 
     buildTypes {
         debug {
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.fixed
         }
         release {
             minifyEnabled false
@@ -38,7 +47,7 @@ android {
             if (signingConfigs.release.storeFile != null) {
                 signingConfig signingConfigs.release
             } else {
-                signingConfig signingConfigs.debug
+                signingConfig signingConfigs.fixed
             }
         }
     }

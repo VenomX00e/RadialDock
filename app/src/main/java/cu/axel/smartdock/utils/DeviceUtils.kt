@@ -302,7 +302,7 @@ object DeviceUtils {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
-    fun grantPermission(permission: String, packageName: String = "cu.axel.smartdock.pro"): Boolean {
+    fun grantPermission(permission: String, packageName: String = "cu.axel.radialdock"): Boolean {
         val result = runAsRoot("pm grant $packageName $permission")
         return result.isEmpty()
     }
