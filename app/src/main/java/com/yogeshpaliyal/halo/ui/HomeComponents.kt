@@ -163,13 +163,13 @@ fun HeroCard(
     Card(
         colors = CardDefaults.cardColors(
             containerColor = if (running) MaterialTheme.colorScheme.tertiaryContainer
-            else MaterialTheme.colorScheme.surfaceContainerHigh,
+            else MaterialTheme.colorScheme.surface,
         ),
         border = androidx.compose.foundation.BorderStroke(
-            width = 1.dp,
+            width = DockStyle.CardStrokeWidth,
             color = if (running) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outline,
         ),
-        shape = RoundedCornerShape(24.dp),
+        shape = DockStyle.StatusCardShape,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(
@@ -280,7 +280,7 @@ data class SetupStep(
 @Composable
 fun SetupCard(steps: List<SetupStep>) {
     val done = steps.count { it.done }
-    Card(shape = RoundedCornerShape(24.dp)) {
+    DockCard {
         Column(Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.setup_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -411,7 +411,7 @@ fun FavoritesCard(
             .coerceIn(0, count - 1)
     }
 
-    Card(shape = RoundedCornerShape(24.dp)) {
+    DockCard {
         Column(Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -562,8 +562,12 @@ private fun FilledSlot(
         DropdownMenu(
             expanded = menuOpen,
             onDismissRequest = { menuOpen = false },
-            shape = RoundedCornerShape(20.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            shape = DockStyle.PopupShape,
+            containerColor = androidx.compose.ui.res.colorResource(R.color.ubk_surface),
+            border = androidx.compose.foundation.BorderStroke(
+                DockStyle.CardStrokeWidth,
+                androidx.compose.ui.res.colorResource(R.color.ubk_card_stroke),
+            ),
         ) {
             if (onEdit != null) {
                 DropdownMenuItem(
@@ -800,7 +804,7 @@ fun BubbleCard(
     onDots: (Boolean) -> Unit,
 ) {
     when (section) {
-        BubbleSection.APPEARANCE -> Card(shape = RoundedCornerShape(24.dp)) {
+        BubbleSection.APPEARANCE -> DockCard {
             Column(Modifier.padding(vertical = 12.dp)) {
                 Text(
                     stringResource(R.string.style_hint),
@@ -987,7 +991,7 @@ fun RecentsCard(
     onHideClosed: (Boolean) -> Unit,
 ) {
     val res = LocalContext.current.resources
-    Card(shape = RoundedCornerShape(24.dp)) {
+    DockCard {
         Column(Modifier.padding(vertical = 8.dp)) {
             SwitchRow(
                 SettingIcons.Apps,

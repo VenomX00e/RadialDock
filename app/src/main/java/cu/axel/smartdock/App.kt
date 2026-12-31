@@ -4,7 +4,6 @@ import android.app.AlarmManager
 import android.app.Application
 import android.app.PendingIntent
 import android.content.Intent
-import com.google.android.material.color.DynamicColors
 import cu.axel.smartdock.activities.DebugActivity
 import kotlin.system.exitProcess
 import android.os.Process
@@ -12,7 +11,6 @@ import android.os.Process
 class App : Application() {
     private lateinit var uncaughtExceptionHandler: Thread.UncaughtExceptionHandler
     override fun onCreate() {
-        DynamicColors.applyToActivitiesIfAvailable(this)
         uncaughtExceptionHandler = Thread.getDefaultUncaughtExceptionHandler()!!
         Thread.setDefaultUncaughtExceptionHandler { thread, exception ->
             val report = StringBuilder("Exception: $exception\n")

@@ -26,7 +26,7 @@ enum class BubblePalette(
     var accent: Int,
 ) {
     WALLPAPER(R.string.palette_wallpaper, 0xFFB9C3FF.toInt(), 0xFF4A5BB3.toInt(), 0xFF101A47.toInt(), Color.WHITE),
-    MIDNIGHT(R.string.palette_midnight, 0xFF3A3358.toInt(), 0xFF14121F.toInt(), Color.WHITE, 0xFFB9A8FF.toInt()),
+    MIDNIGHT(R.string.palette_midnight, 0xFF222730.toInt(), 0xFF111318.toInt(), Color.WHITE, 0xFFAFC6FE.toInt()),
     SUNSET(R.string.palette_sunset, 0xFFFFB36B.toInt(), 0xFFFF5E7E.toInt(), 0xFF2B1430.toInt(), Color.WHITE),
     CHERRY(R.string.palette_cherry, 0xFFFF8A80.toInt(), 0xFFE53935.toInt(), 0xFF3A0A0A.toInt(), Color.WHITE),
     OCEAN(R.string.palette_ocean, 0xFF7FDBFF.toInt(), 0xFF2D7FF9.toInt(), 0xFF0E1B3D.toInt(), Color.WHITE),

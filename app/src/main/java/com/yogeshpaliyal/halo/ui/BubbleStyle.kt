@@ -309,7 +309,7 @@ fun DialThemeCard(
     dialSize: com.yogeshpaliyal.halo.data.DialSize,
     onDialSize: (com.yogeshpaliyal.halo.data.DialSize) -> Unit,
 ) {
-    androidx.compose.material3.Card(shape = RoundedCornerShape(24.dp)) {
+    DockCard {
         Column(Modifier.padding(vertical = 14.dp)) {
             Text(
                 stringResource(R.string.dial_hint),

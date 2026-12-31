@@ -88,7 +88,12 @@ fun AppPickerSheet(
             .sortedBy { app -> initialOrder.indexOf(app.key).let { if (it < 0) Int.MAX_VALUE else it } }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = androidx.compose.ui.res.colorResource(R.color.ubk_surface),
+        shape = DockStyle.SheetShape,
+    ) {
         Column(Modifier.padding(horizontal = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

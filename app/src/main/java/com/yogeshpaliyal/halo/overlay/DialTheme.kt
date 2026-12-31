@@ -33,10 +33,11 @@ data class DialColors(
     companion object {
         fun of(theme: DialTheme, palette: BubblePalette): DialColors = when (theme) {
             DialTheme.CLASSIC -> DialColors(
-                scrim = 0xFF000000.toInt(), scrimAlpha = 175,
-                band = 0xE61E1B2E.toInt(),
-                glow = 0x59B9A8FF,
-                pill = 0xF2F1EDFF.toInt(), pillText = 0xFF14121F.toInt(), hintText = 0xFFFFFFFF.toInt(),
+                scrim = 0xFF111318.toInt(), scrimAlpha = 185,
+                band = 0xF01A1E26.toInt(),
+                edgeOuter = 0xFF2E3542.toInt(),
+                glow = 0x59AFC6FE,
+                pill = 0xFFAFC6FE.toInt(), pillText = 0xFF111318.toInt(), hintText = 0xFFE4E2E6.toInt(),
             )
             DialTheme.MATCH -> DialColors(
                 scrim = 0xFF000000.toInt(), scrimAlpha = 160,

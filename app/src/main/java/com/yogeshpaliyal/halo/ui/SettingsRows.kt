@@ -107,38 +107,42 @@ object SettingIcons {
 }
 
 /** Start padding that lines content up with a row's text, past its icon. */
-val RowTextIndent = 74.dp
+val RowTextIndent = 66.dp
 
-/** One named group of settings: a small coloured header, then its rows, in a card of its own. */
+/** One named group of settings: uppercase Smart Dock header, then its rows inside a bordered card. */
 @Composable
 fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(shape = RoundedCornerShape(24.dp)) {
-        Column(Modifier.padding(top = 4.dp, bottom = 8.dp)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 4.dp),
-            )
-            content()
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            title.uppercase(),
+            fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp),
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            letterSpacing = androidx.compose.ui.unit.TextUnit(0.06f, androidx.compose.ui.unit.TextUnitType.Em),
+            color = androidx.compose.ui.res.colorResource(R.color.ubk_accent_bright),
+            modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 8.dp),
+        )
+        DockCard {
+            Column(Modifier.padding(vertical = 4.dp)) {
+                content()
+            }
         }
     }
 }
 
-/** The round tonal icon at the start of a setting row. */
+/** Smart Dock's 36dp rounded-square (10dp) tinted icon badge. */
 @Composable
-fun RowIcon(icon: ImageVector) {
+fun RowIcon(icon: ImageVector, tone: BadgeTone = BadgeTone.BLUE) {
     Box(
         Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.secondaryContainer),
+            .size(36.dp)
+            .clip(DockStyle.IconBadgeShape)
+            .background(androidx.compose.ui.res.colorResource(tone.bgRes)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            tint = androidx.compose.ui.res.colorResource(tone.fgRes),
             modifier = Modifier.size(20.dp),
         )
     }
@@ -151,18 +155,20 @@ fun SettingRow(
     title: String,
     body: String,
     modifier: Modifier = Modifier,
+    tone: BadgeTone = BadgeTone.BLUE,
     trailing: @Composable () -> Unit = {},
 ) {
     Row(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(start = 16.dp, end = 14.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RowIcon(icon)
+        RowIcon(icon, tone)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(2.dp))
             Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(8.dp))
@@ -172,12 +178,20 @@ fun SettingRow(
 
 /** An on/off setting; the whole row toggles it. */
 @Composable
-fun SwitchRow(icon: ImageVector, title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+fun SwitchRow(
+    icon: ImageVector,
+    title: String,
+    body: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    tone: BadgeTone = BadgeTone.TEAL,
+) {
     SettingRow(
         icon,
         title,
         body,
         Modifier.clickable(role = Role.Switch) { onChange(!checked) },
+        tone = tone,
     ) {
         Switch(checked = checked, onCheckedChange = onChange)
     }
@@ -185,12 +199,20 @@ fun SwitchRow(icon: ImageVector, title: String, body: String, checked: Boolean, 
 
 /** A setting that opens a picker or another screen. */
 @Composable
-fun ActionRow(icon: ImageVector, title: String, body: String, enabled: Boolean = true, onClick: () -> Unit) {
+fun ActionRow(
+    icon: ImageVector,
+    title: String,
+    body: String,
+    enabled: Boolean = true,
+    tone: BadgeTone = BadgeTone.ORANGE,
+    onClick: () -> Unit,
+) {
     SettingRow(
         icon,
         title,
         body,
         Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        tone = tone,
     ) {
         Icon(
             Icons.AutoMirrored.Rounded.KeyboardArrowRight,
@@ -203,13 +225,12 @@ fun ActionRow(icon: ImageVector, title: String, body: String, enabled: Boolean =
 /** A short how-to that isn't a setting, such as "Drag: moves the bubble". */
 @Composable
 fun HintCard(icon: ImageVector, title: String, body: String, modifier: Modifier = Modifier) {
-    OutlinedCard(
+    DockCard(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        containerColor = androidx.compose.ui.res.colorResource(R.color.ubk_surface_elevated),
     ) {
         Row(Modifier.padding(12.dp)) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(10.dp))
             Column {
                 Text(title, style = MaterialTheme.typography.labelLarge)
@@ -219,7 +240,7 @@ fun HintCard(icon: ImageVector, title: String, body: String, modifier: Modifier 
     }
 }
 
-/** A setting row that shows its current value in a pill and opens a rounded menu of options. */
+/** A setting row that shows its current value in a pill and opens a bordered Smart Dock menu. */
 @Composable
 fun <T> ChoiceRow(
     icon: ImageVector,
@@ -230,6 +251,7 @@ fun <T> ChoiceRow(
     detail: (T) -> String,
     optionIcon: (T) -> ImageVector,
     onSelect: (T) -> Unit,
+    tone: BadgeTone = BadgeTone.PURPLE,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -238,12 +260,13 @@ fun <T> ChoiceRow(
             title,
             detail(value),
             Modifier.clickable(role = Role.DropdownList) { open = true },
+            tone = tone,
         ) {
             Row(
                 Modifier
                     .height(32.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondaryContainer)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(androidx.compose.ui.res.colorResource(R.color.ubk_surface_elevated))
                     .padding(start = 12.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -251,14 +274,14 @@ fun <T> ChoiceRow(
                 Text(
                     label(value),
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     modifier = Modifier.widthIn(max = 140.dp),
                 )
                 Icon(
                     Icons.Rounded.KeyboardArrowDown,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .size(18.dp)
                         .rotate(if (open) 180f else 0f),
@@ -269,8 +292,9 @@ fun <T> ChoiceRow(
             expanded = open,
             onDismissRequest = { open = false },
             offset = DpOffset(x = 64.dp, y = 0.dp),
-            shape = RoundedCornerShape(20.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            shape = DockStyle.PopupShape,
+            containerColor = androidx.compose.ui.res.colorResource(R.color.ubk_surface),
+            border = BorderStroke(DockStyle.CardStrokeWidth, androidx.compose.ui.res.colorResource(R.color.ubk_card_stroke)),
             modifier = Modifier.padding(horizontal = 6.dp),
         ) {
             options.forEach { option ->

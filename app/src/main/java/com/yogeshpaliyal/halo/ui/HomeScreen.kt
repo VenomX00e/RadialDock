@@ -311,8 +311,8 @@ fun HomeScreen() {
             ) { current ->
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    contentPadding = PaddingValues(start = DockStyle.CardMarginHorizontal, end = DockStyle.CardMarginHorizontal, top = 8.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     when (current) {
                         Page.HOME -> {
