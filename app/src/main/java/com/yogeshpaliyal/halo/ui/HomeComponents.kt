@@ -159,7 +159,9 @@ fun HeroCard(
     bubbleEnabled: Boolean,
     sidebarEnabled: Boolean,
     canOverlay: Boolean,
-    favorites: List<AppEntry>,
+    ringEntries: List<List<AppEntry>>,
+    ringFillRecents: List<Boolean>,
+    selectedRing: Int,
     onToggleBubble: (Boolean) -> Unit,
     onToggleSidebar: (Boolean) -> Unit,
 ) {
@@ -225,8 +227,11 @@ fun HeroCard(
                     onCheckedChange = onToggleSidebar,
                 )
             }
+            val ringIcons = ringEntries.map { list -> list.map { rememberIcon(it) } }
             RadialPreview(
-                favorites = favorites.map { rememberIcon(it) },
+                ringIcons = ringIcons,
+                ringFillRecents = ringFillRecents,
+                selectedRing = selectedRing,
                 showBubble = !canOverlay || bubbleEnabled || !sidebarEnabled,
                 showSidebar = canOverlay && sidebarEnabled,
                 modifier = Modifier
@@ -453,60 +458,72 @@ private fun DockPreview(
     }
 }
 
-/** A miniature of the real menu: bubble and/or side bar handle on the right, favourites inside, recents outside. */
+/** A miniature of the real menu: bubble and/or side bar handle on the right, 1–4 configurable rings. */
 @Composable
 fun RadialPreview(
-    favorites: List<ImageBitmap?>,
+    ringIcons: List<List<ImageBitmap?>>,
+    ringFillRecents: List<Boolean>,
+    selectedRing: Int = -1,
     showBubble: Boolean = true,
     showSidebar: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val band = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f)
+    val bandSelected = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
     val emptySlot = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
-    val recent = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f)
+    val recent = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f)
     val bubble = MaterialTheme.colorScheme.primary
     val bubbleRing = MaterialTheme.colorScheme.primaryContainer
     val bubbleDot = MaterialTheme.colorScheme.onPrimary
 
     Canvas(modifier) {
+        val count = ringIcons.size.coerceIn(1, 4)
         val cx = size.width - 26.dp.toPx()
         val cy = size.height / 2f
-        val inner = 64.dp.toPx()
-        val outer = 108.dp.toPx()
-        val icon = 26.dp.toPx()
+        val maxFit = (size.height / 2f - 18.dp.toPx()).coerceAtLeast(60.dp.toPx())
+        val baseInner = 58.dp.toPx()
+        val baseStep = 40.dp.toPx()
+        val outerBase = baseInner + (count - 1) * baseStep + 14.dp.toPx()
+        val fitScale = (maxFit / outerBase).coerceAtMost(1f)
+        val inner = baseInner * fitScale
+        val stepR = baseStep * fitScale
+        val icon = (24.dp.toPx() * fitScale).coerceAtLeast(12.dp.toPx())
         val span = 160f
 
-        fun slot(radius: Float, i: Int, count: Int): Offset {
-            val step = span / count
+        fun slot(radius: Float, i: Int, total: Int): Offset {
+            val step = span / total
             val angle = Math.toRadians((180f + span / 2f - (i + 0.5f) * step).toDouble())
             return Offset(cx + radius * cos(angle).toFloat(), cy + radius * sin(angle).toFloat())
         }
 
-        listOf(inner, outer).forEach { r ->
+        ringIcons.take(4).forEachIndexed { ri, icons ->
+            val r = inner + ri * stepR
+            val isSelected = ri == selectedRing
+            val slots = com.yogeshpaliyal.halo.data.Rings.maxSlots(ri)
             drawArc(
-                color = band,
+                color = if (isSelected) bandSelected else band,
                 startAngle = 180f - span / 2f - 4f,
                 sweepAngle = span + 8f,
                 useCenter = false,
                 topLeft = Offset(cx - r, cy - r),
                 size = Size(2 * r, 2 * r),
-                style = Stroke(width = icon + 12.dp.toPx(), cap = StrokeCap.Round),
+                style = Stroke(width = icon + 10.dp.toPx() * fitScale, cap = StrokeCap.Round),
             )
-        }
-        repeat(Prefs.MAX_RECENTS) { i ->
-            drawCircle(recent, radius = icon / 2f * 0.85f, center = slot(outer, i, Prefs.MAX_RECENTS))
-        }
-        repeat(Prefs.MAX_FAVORITES) { i ->
-            val c = slot(inner, i, Prefs.MAX_FAVORITES)
-            val image = favorites.getOrNull(i)
-            if (image != null) {
-                drawImage(
-                    image,
-                    dstOffset = IntOffset((c.x - icon / 2f).toInt(), (c.y - icon / 2f).toInt()),
-                    dstSize = IntSize(icon.toInt(), icon.toInt()),
-                )
-            } else {
-                drawCircle(emptySlot, radius = icon / 2f * 0.85f, center = c, style = Stroke(1.5.dp.toPx()))
+            val fillRecent = ringFillRecents.getOrNull(ri) == true
+            repeat(slots) { i ->
+                val c = slot(r, i, slots)
+                val image = icons.getOrNull(i)
+                if (image != null) {
+                    drawImage(
+                        image,
+                        dstOffset = IntOffset((c.x - icon / 2f).toInt(), (c.y - icon / 2f).toInt()),
+                        dstSize = IntSize(icon.toInt(), icon.toInt()),
+                    )
+                } else if (fillRecent) {
+                    drawCircle(recent, radius = icon / 2f * 0.8f, center = c)
+                } else {
+                    drawCircle(emptySlot, radius = icon / 2f * 0.8f, center = c, style = Stroke(1.2.dp.toPx()))
+                }
             }
         }
         if (showSidebar) {

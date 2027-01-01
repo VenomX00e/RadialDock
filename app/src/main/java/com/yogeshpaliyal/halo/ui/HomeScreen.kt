@@ -52,6 +52,7 @@ import com.yogeshpaliyal.halo.data.AppRepository
 import com.yogeshpaliyal.halo.data.Folder
 import com.yogeshpaliyal.halo.data.Folders
 import com.yogeshpaliyal.halo.data.Prefs
+import com.yogeshpaliyal.halo.data.Rings
 import com.yogeshpaliyal.halo.data.Shortcut
 import com.yogeshpaliyal.halo.data.ShortcutResult
 import com.yogeshpaliyal.halo.data.Shortcuts
@@ -95,15 +96,26 @@ fun HomeScreen() {
         apps = withContext(Dispatchers.IO) { repo.quickActions() + repo.launchableApps() }
         appsLoaded = true
     }
-    var favorites by remember { mutableStateOf(Prefs.favorites(context)) }
+    var rings by remember { mutableStateOf(Rings.all(context)) }
+    var selectedRingIndex by rememberSaveable { mutableIntStateOf(0) }
+    val safeRingIndex = selectedRingIndex.coerceIn(0, rings.lastIndex.coerceAtLeast(0))
+    val activeRing = rings.getOrNull(safeRingIndex)
     var foldersVersion by remember { mutableIntStateOf(0) }
-    var favoriteCache by remember { mutableStateOf<Map<String, AppEntry>>(emptyMap()) }
-    LaunchedEffect(favorites, foldersVersion, resumeTick) {
-        val keys = favorites
+    var entryCache by remember { mutableStateOf<Map<String, AppEntry>>(emptyMap()) }
+    LaunchedEffect(rings, foldersVersion, resumeTick) {
+        val keys = rings.flatMap { it.pinned }.distinct()
         val loaded = withContext(Dispatchers.IO) { keys.mapNotNull { repo.entryFor(it) } }
-        favoriteCache = favoriteCache + loaded.associateBy { it.key }
+        entryCache = entryCache + loaded.associateBy { it.key }
     }
-    val favoriteEntries = remember(favorites, favoriteCache) { favorites.mapNotNull { favoriteCache[it] } }
+    val ringEntries = remember(rings, entryCache) {
+        rings.map { cfg -> cfg.pinned.mapNotNull { entryCache[it] } }
+    }
+    val selectedRingEntries = ringEntries.getOrNull(safeRingIndex).orEmpty()
+    val favorites = rings.firstOrNull()?.pinned.orEmpty()
+    fun syncRingsFromPrefs() {
+        rings = Rings.all(context)
+        if (selectedRingIndex > rings.lastIndex) selectedRingIndex = rings.lastIndex.coerceAtLeast(0)
+    }
     var editingFolder by remember { mutableStateOf<Folder?>(null) }
     var folderEntries by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
     LaunchedEffect(foldersVersion, resumeTick) {
@@ -132,7 +144,7 @@ fun HomeScreen() {
     var backToPicker by remember { mutableStateOf(false) }
     var showPicker by remember { mutableStateOf(false) }
     fun shortcutsChanged() {
-        favorites = Prefs.favorites(context)
+        syncRingsFromPrefs()
         shortcutsVersion++
         foldersVersion++
         if (backToPickerAfterShortcut.value) {
@@ -179,7 +191,7 @@ fun HomeScreen() {
     var bubbleReactions by remember { mutableStateOf(Prefs.bubbleReactions(context)) }
     var dialTheme by remember { mutableStateOf(Prefs.dialTheme(context)) }
     var iconShape by remember { mutableStateOf(Prefs.iconShape(context)) }
-    var dialSize by remember { mutableStateOf(Prefs.dialSize(context)) }
+    var dialScale by remember { mutableFloatStateOf(Prefs.dialScale(context)) }
     var themedIcons by remember { mutableStateOf(Prefs.themedIcons(context)) }
     var accessory by remember { mutableStateOf(Prefs.bubbleAccessory(context)) }
     val switches = remember(resumeTick) { Prefs.switchCount(context) }
@@ -388,7 +400,9 @@ fun HomeScreen() {
                                     bubbleEnabled = running && bubbleEnabled,
                                     sidebarEnabled = running && sidebarEnabled,
                                     canOverlay = canOverlay && hasAccessibility,
-                                    favorites = favoriteEntries,
+                                    ringEntries = ringEntries,
+                                    ringFillRecents = rings.map { it.fillRecents && showRecents },
+                                    selectedRing = safeRingIndex,
                                     onToggleBubble = { on ->
                                         when {
                                             !canOverlay -> context.startActivity(DeviceUtils.overlaySettingsIntent(context))
@@ -419,35 +433,62 @@ fun HomeScreen() {
                                 }
                             }
                             item {
-                                FavoritesCard(
-                                    favorites = favoriteEntries,
-                                    onAdd = { showPicker = true },
-                                    onRemove = { favorites = Prefs.toggleFavorite(context, it.key) },
-                                    onMove = { index, delta -> favorites = Prefs.moveFavorite(context, index, delta) },
-                                    onSwap = { from, to -> favorites = Prefs.swapFavorites(context, from, to) },
-                                    onEditFolder = { entry ->
+                                RingsCard(
+                                    rings = rings,
+                                    selectedIndex = safeRingIndex,
+                                    pinnedEntries = selectedRingEntries,
+                                    onSelectRing = { selectedRingIndex = it },
+                                    onAddRing = {
+                                        rings = Rings.addRing(context)
+                                        selectedRingIndex = rings.lastIndex
+                                    },
+                                    onRemoveRing = { idx ->
+                                        rings = Rings.removeRing(context, idx)
+                                        if (selectedRingIndex > rings.lastIndex) {
+                                            selectedRingIndex = rings.lastIndex.coerceAtLeast(0)
+                                        }
+                                    },
+                                    onEditApps = { showPicker = true },
+                                    onRemoveApp = { rings = Rings.togglePinned(context, safeRingIndex, it.key) },
+                                    onMoveApp = { index, delta -> rings = Rings.movePinned(context, safeRingIndex, index, delta) },
+                                    onSwapApps = { from, to -> rings = Rings.swapPinned(context, safeRingIndex, from, to) },
+                                    onEditSpecial = { entry ->
                                         if (entry.isShortcut) {
                                             Shortcuts.get(context, entry.key)?.let { editingShortcut = ShortcutEdit(it) }
                                         } else {
                                             editingFolder = Folders.get(context, entry.key)
                                         }
                                     },
+                                    onFillRecents = { on -> rings = Rings.setFillRecents(context, safeRingIndex, on) },
+                                    onShowActiveSplit = { on -> rings = Rings.setShowActiveSplit(context, safeRingIndex, on) },
                                 )
                             }
                             item {
                                 Section(stringResource(R.string.workspaces_title)) {
                                     WorkspacesCard(
                                         workspaces = workspacePairs,
-                                        favorites = favorites,
+                                        favorites = activeRing?.pinned.orEmpty(),
                                         onLaunch = { Workspaces.launch(context, it) },
-                                        onTogglePin = { favorites = Prefs.toggleFavorite(context, it.key) },
+                                        onTogglePin = { ws ->
+                                            val current = activeRing?.pinned.orEmpty()
+                                            val maxSlots = Rings.maxSlots(safeRingIndex)
+                                            if (ws.key !in current && current.size >= maxSlots) {
+                                                Toast.makeText(
+                                                    context,
+                                                    res.getString(R.string.ring_full_toast, safeRingIndex + 1),
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                            } else {
+                                                rings = Rings.togglePinned(context, safeRingIndex, ws.key)
+                                            }
+                                        },
                                         onRename = { ws, name ->
                                             Workspaces.rename(context, ws.key, name)
                                             workspacesVersion++
                                         },
                                         onDelete = { ws ->
                                             Workspaces.delete(context, ws.key)
-                                            favorites = Prefs.favorites(context)
+                                            syncRingsFromPrefs()
                                             workspacesVersion++
                                         },
                                     )
@@ -591,8 +632,8 @@ fun HomeScreen() {
                                         onIconShape = { iconShape = it; Prefs.setIconShape(context, it) },
                                         themedIcons = themedIcons,
                                         onThemedIcons = { themedIcons = it; Prefs.setThemedIcons(context, it) },
-                                        dialSize = dialSize,
-                                        onDialSize = { dialSize = it; Prefs.setDialSize(context, it) },
+                                        dialScale = dialScale,
+                                        onDialScale = { dialScale = it; Prefs.setDialScale(context, it) },
                                     )
                                 }
                             }
@@ -726,7 +767,7 @@ fun HomeScreen() {
                 } else if (!Folders.save(context, folder)) {
                     Toast.makeText(context, R.string.folder_full_toast, Toast.LENGTH_LONG).show()
                 }
-                favorites = Prefs.favorites(context)
+                syncRingsFromPrefs()
                 foldersVersion++
                 editingFolder = null
                 if (backToPicker) {
@@ -751,7 +792,7 @@ fun HomeScreen() {
                         onClick = {
                             Folders.delete(context, folder.key)
                             editingFolder = folder.copy(apps = emptyList())
-                            favorites = Prefs.favorites(context)
+                            syncRingsFromPrefs()
                             foldersVersion++
                             editingFolder = null
                             if (backToPicker) {
@@ -769,14 +810,19 @@ fun HomeScreen() {
     }
 
     if (showPicker) {
+        val currentPinned = activeRing?.pinned.orEmpty()
+        val ringLimit = Rings.maxSlots(safeRingIndex)
         AppPickerSheet(
             loading = !appsLoaded,
             apps = folderEntries + workspaceEntries + shortcutEntries + apps,
-            selected = favorites,
-            onToggle = { favorites = Prefs.toggleFavorite(context, it.key) },
+            selected = currentPinned,
+            onToggle = { rings = Rings.togglePinned(context, safeRingIndex, it.key) },
             onDismiss = { showPicker = false },
+            title = stringResource(R.string.ring_picker_title, safeRingIndex + 1),
+            limit = ringLimit,
+            countLabel = { res.getString(R.string.picker_count, it, ringLimit) },
             leadingRow = {
-                val room = favorites.size < Prefs.MAX_FAVORITES
+                val room = currentPinned.size < ringLimit
                 Column {
                     NewFolderRow(enabled = room) {
                         showPicker = false

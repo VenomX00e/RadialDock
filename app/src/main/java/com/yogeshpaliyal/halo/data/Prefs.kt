@@ -44,6 +44,10 @@ object Prefs {
     const val KEY_FOLDERS = "radial_folders"
     const val KEY_SHORTCUTS = "radial_shortcuts"
     const val KEY_WORKSPACES = "radial_workspaces"
+    const val KEY_RINGS = "radial_rings"
+    private const val KEY_DIAL_SCALE = "radial_dial_scale"
+    const val MIN_DIAL_SCALE = 0.5f
+    const val MAX_DIAL_SCALE = 1.35f
     const val KEY_BUBBLE_PALETTE = "radial_bubble_palette"
     const val KEY_BUBBLE_CHARACTER = "radial_bubble_character"
     const val KEY_BUBBLE_ANIMATIONS = "radial_bubble_animations"
@@ -101,13 +105,26 @@ object Prefs {
     private fun sp(context: Context): SharedPreferences =
         androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
 
-    fun favorites(context: Context): List<String> =
+    internal fun favoritesRaw(context: Context): List<String> =
         sp(context).getString(KEY_FAVORITES, "").orEmpty()
             .split(',')
             .filter { it.isNotBlank() }
 
-    fun setFavorites(context: Context, packages: List<String>) = sp(context).edit {
+    internal fun setFavoritesRaw(context: Context, packages: List<String>) = sp(context).edit {
         putString(KEY_FAVORITES, packages.take(MAX_FAVORITES).joinToString(","))
+    }
+
+    fun favorites(context: Context): List<String> = Rings.all(context).firstOrNull()?.pinned.orEmpty()
+
+    fun setFavorites(context: Context, packages: List<String>) {
+        val clean = packages.take(MAX_FAVORITES)
+        val rings = Rings.all(context).toMutableList()
+        if (rings.isNotEmpty()) {
+            rings[0] = rings[0].copy(pinned = clean)
+            Rings.write(context, rings)
+        } else {
+            setFavoritesRaw(context, clean)
+        }
     }
 
     /** [key] is [AppEntry.key]: the package name, plus "@profile" for work apps, or "action:…" for quick actions. */
@@ -147,6 +164,10 @@ object Prefs {
     /** Saved multi-app window layouts, see [Workspaces]. */
     fun workspacesJson(context: Context): String? = sp(context).getString(KEY_WORKSPACES, null)
     fun setWorkspacesJson(context: Context, json: String) = sp(context).edit { putString(KEY_WORKSPACES, json) }
+
+    /** Configurable Radial rings (up to 4), see [Rings]. */
+    fun ringsJson(context: Context): String? = sp(context).getString(KEY_RINGS, null)
+    fun setRingsJson(context: Context, json: String) = sp(context).edit { putString(KEY_RINGS, json) }
 
     /** Recent apps fill the dial's outer ring. On by default; off leaves favourites and sliders only. */
     fun showRecents(context: Context): Boolean = sp(context).getBoolean(KEY_SHOW_RECENTS, true)
@@ -215,6 +236,19 @@ object Prefs {
 
     fun setDialSize(context: Context, size: DialSize) =
         sp(context).edit { putString(KEY_DIAL_SIZE, size.name) }
+
+    /** Continuous dial scale factor (0.5..1.35). Defaults from the legacy [dialSize] preset. */
+    fun dialScale(context: Context): Float {
+        val prefs = sp(context)
+        return if (prefs.contains(KEY_DIAL_SCALE)) {
+            prefs.getFloat(KEY_DIAL_SCALE, 1f).coerceIn(MIN_DIAL_SCALE, MAX_DIAL_SCALE)
+        } else {
+            dialSize(context).scale.coerceIn(MIN_DIAL_SCALE, MAX_DIAL_SCALE)
+        }
+    }
+
+    fun setDialScale(context: Context, scale: Float) =
+        sp(context).edit { putFloat(KEY_DIAL_SCALE, scale.coerceIn(MIN_DIAL_SCALE, MAX_DIAL_SCALE)) }
 
     fun bubblePalette(context: Context): BubblePalette =
         sp(context).getString(KEY_BUBBLE_PALETTE, null)

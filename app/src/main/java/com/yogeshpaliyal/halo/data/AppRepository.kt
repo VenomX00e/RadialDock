@@ -46,9 +46,10 @@ data class AppEntry(
     val isFolder: Boolean get() = Folders.isFolderKey(key)
     val isShortcut: Boolean get() = Shortcuts.isShortcutKey(key)
     val isWorkspace: Boolean get() = Workspaces.isWorkspaceKey(key)
+    val isActiveSplit: Boolean get() = Workspaces.isActiveSplitKey(key)
 
-    /** A real app: not a quick action, folder, shortcut or workspace. */
-    val isApp: Boolean get() = action == null && !isFolder && !isShortcut && !isWorkspace
+    /** A real app: not a quick action, folder, shortcut, workspace, or active split tile. */
+    val isApp: Boolean get() = action == null && !isFolder && !isShortcut && !isWorkspace && !isActiveSplit
 
     val icon: Drawable by lazy { iconLoader() }
 }
@@ -91,6 +92,33 @@ class AppRepository(context: Context) {
 
     /** Saved multi-app window layouts, oldest first. */
     fun workspaces(): List<AppEntry> = Workspaces.all(context).map(::workspaceEntry)
+
+    /** Builds a combined preview tile for the currently visible split-screen / multi-window apps. */
+    fun activeSplitEntry(panes: List<WorkspacePane>): AppEntry? {
+        if (panes.size < 2) return null
+        val ws = Workspace(
+            id = "live",
+            name = Workspaces.defaultLabel(context, panes),
+            panes = panes,
+        )
+        Workspaces.lastActiveSplit = ws
+        return AppEntry(
+            key = Workspaces.ACTIVE_PREFIX + panes.joinToString("+") { it.packageName },
+            packageName = "",
+            label = ws.name,
+            iconLoader = {
+                val icons = panes.map { pane ->
+                    runCatching { entryFor(pane.packageName)?.iconLoader?.invoke() }.getOrNull()
+                        ?: runCatching { context.packageManager.getApplicationIcon(pane.packageName) }.getOrNull()
+                }
+                WorkspaceIcon(panes, icons)
+            },
+            component = null,
+            user = null,
+            isWork = false,
+            available = true,
+        )
+    }
 
     private fun workspaceEntry(workspace: Workspace): AppEntry = AppEntry(
         key = workspace.key,
@@ -261,6 +289,8 @@ class AppRepository(context: Context) {
             Shortcuts.get(context, app.key)?.let { Shortcuts.open(context, it) } ?: false
         } else if (app.isWorkspace) {
             Workspaces.get(context, app.key)?.let { Workspaces.launch(context, it) } ?: false
+        } else if (app.isActiveSplit) {
+            Workspaces.lastActiveSplit?.let { Workspaces.launch(context, it) } ?: false
         } else {
             val mode = Prefs.effectiveLaunchMode(context, app.packageName)
             val options = if (mode == RadialLaunchMode.DEFAULT) {

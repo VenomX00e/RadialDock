@@ -77,7 +77,7 @@ object Folders {
     /** Deletes the folder and its favourite slot. The apps themselves are untouched. */
     fun delete(context: Context, key: String) {
         write(context, all(context).filterNot { it.key == key })
-        Prefs.setFavorites(context, Prefs.favorites(context) - key)
+        Rings.removeKeyEverywhere(context, key)
     }
 
     /** Takes [key] out of every folder, e.g. when a shortcut is deleted. */

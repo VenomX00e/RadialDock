@@ -169,7 +169,7 @@ object Shortcuts {
         val s = get(context, key) ?: return
         write(context, all(context).filterNot { it.key == key })
         iconFile(context, s.id).delete()
-        Prefs.setFavorites(context, Prefs.favorites(context) - key)
+        Rings.removeKeyEverywhere(context, key)
         Folders.removeItem(context, key)
     }
 

@@ -57,8 +57,7 @@ class RadialMenuView(
     private val anchorScreenX: Float,
     private val anchorScreenY: Float,
     private val onRightEdge: Boolean,
-    favorites: List<AppEntry>,
-    recents: List<AppEntry>,
+    ringItems: List<List<AppEntry>>,
     /** Keys of apps that have notifications waiting; each gets a small dot. */
     private val badged: Set<String> = emptySet(),
     /** Which of the brightness and volume sliders to show (Settings). */
@@ -69,9 +68,8 @@ class RadialMenuView(
     /** Navigation bar height in px; the snooze button sits just above it. */
     private val bottomInset: Int = 0,
     /**
-     * Size of the rings, icons and sliders, 1 = standard. Smaller for the compact dial, and
-     * smaller still when the standard dial wouldn't fit the screen (landscape). Text, the dead
-     * zone around the bubble and the snooze button keep their usual size.
+     * Size of the rings, icons and sliders, 1 = standard. Adjustable in Settings and
+     * clamped automatically when the dial would exceed the screen.
      */
     private val scale: Float = 1f,
 ) : View(context) {
@@ -95,21 +93,30 @@ class RadialMenuView(
 
     init {
         // Icons load lazily; fetch them now so the opening animation never stalls on one.
-        (favorites + recents).forEach { app -> app.icon; app.children.forEach { it.icon } }
+        ringItems.forEach { list -> list.forEach { app -> app.icon; app.children.forEach { it.icon } } }
     }
 
-    private val favRing = favorites.takeIf { it.isNotEmpty() }?.let { Ring(it, dp(INNER_DP)) }
-    // Alone, recents take the inner ring, pushed out far enough that they don't overlap.
-    private val recentRing = recents.takeIf { it.isNotEmpty() }
-        ?.let { Ring(it, if (favRing == null) dp(soloRingDp(it.size)) else dp(OUTER_DP)) }
-    private var rings: List<Ring> = listOfNotNull(favRing, recentRing)
+    private val nonEmptyRings = ringItems.filter { it.isNotEmpty() }
+    private val baseRings: List<Ring> = if (nonEmptyRings.size == 1) {
+        val only = nonEmptyRings.first()
+        val r = if (only.any { it.isFolder }) dp(INNER_DP) else dp(soloRingDp(only.size))
+        listOf(Ring(only, r))
+    } else {
+        nonEmptyRings.mapIndexed { i, items -> Ring(items, dp(INNER_DP + i * RING_STEP_DP)) }
+    }
+    private var rings: List<Ring> = baseRings
+
+    private val maxBaseRadius = baseRings.lastOrNull()?.radius ?: 0f
 
     /** Furthest ring the menu can show, open folders included; keeps its position fixed. */
-    private val extent = when {
-        favRing != null && (recentRing != null || favorites.any { it.isFolder }) -> dp(OUTER_DP)
-        favRing != null -> dp(INNER_DP)
-        recentRing != null -> recentRing.radius
-        else -> 0f
+    private val extent = run {
+        var maxR = maxBaseRadius
+        baseRings.forEachIndexed { i, ring ->
+            if (ring.items.any { it.isFolder && it.children.isNotEmpty() }) {
+                maxR = maxOf(maxR, dp(INNER_DP + (i + 1) * RING_STEP_DP))
+            }
+        }
+        maxR
     }
 
     // --- brightness and volume sliders ---------------------------------------------------
@@ -128,15 +135,8 @@ class RadialMenuView(
     private val sliderTrack = dp(SLIDER_TRACK_DP)
     /** Sliders' radius with room for an open folder's apps; also used to keep the menu on screen. */
     private val sliderRadiusMax = (if (extent > 0f) extent else dp(INNER_DP)) + dp(SLIDER_GAP_DP)
-    /**
-     * Sliders' radius with nothing open. Without recents (none yet, or turned off) they hug the
-     * favourites ring instead of leaving an empty band where a folder's apps would fan out.
-     */
-    private val sliderRadiusRest = when {
-        recentRing != null -> sliderRadiusMax
-        favRing != null -> favRing.radius + dp(SLIDER_GAP_DP)
-        else -> sliderRadiusMax
-    }
+    /** Sliders' radius at rest (outside the outermost visible ring). */
+    private val sliderRadiusRest = (if (maxBaseRadius > 0f) maxBaseRadius else dp(INNER_DP)) + dp(SLIDER_GAP_DP)
     /** Where the sliders are now: they glide out of the way while a folder's apps fan out. */
     private val sliderRadius: Float
         get() = if (openFolder == null) sliderRadiusRest
@@ -170,12 +170,13 @@ class RadialMenuView(
         onVolumeBlocked?.invoke(index)
     }
 
-    /** The folder whose apps are on the outer ring right now, and its inner-ring slot. */
+    /** The folder whose apps are fanned out right now, plus its ring and slot. */
     private var openFolder: AppEntry? = null
+    private var folderRing = -1
     private var folderSlot = -1
     private var folderProgress = 1f
     private var folderAnim: ValueAnimator? = null
-    private val openFolderLater = Runnable { if (selRing == 0 && selSlot >= 0) openFolderAt(selSlot) }
+    private val openFolderLater = Runnable { if (selRing >= 0 && selSlot >= 0) openFolderAt(selRing, selSlot) }
 
     /** Currently highlighted app, or null if the finger is in the cancel zone. */
     var selected: AppEntry? = null
@@ -200,7 +201,6 @@ class RadialMenuView(
         DialColors.of(Prefs.dialTheme(context), Prefs.bubblePalette(context))
     }
     private val bandAlpha = Color.alpha(theme.band)
-    private val scrim = Paint().apply { color = theme.scrim }
     private val band = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -322,8 +322,8 @@ class RadialMenuView(
             return tick
         }
         var (ring, slot) = hitTest(rawX, rawY)
-        // Back on the inner ring on a different favourite: fold the open folder away.
-        if (openFolder != null && ring == 0 && slot != folderSlot) {
+        // Back on the folder's ring on a different item: fold the open folder away.
+        if (openFolder != null && ring == folderRing && slot != folderSlot) {
             closeFolder()
             val again = hitTest(rawX, rawY)
             ring = again.first
@@ -336,7 +336,7 @@ class RadialMenuView(
         if (changed) {
             removeCallbacks(openFolderLater)
             val sel = selected
-            if (ring == 0 && sel != null && sel.isFolder && openFolder?.key != sel.key) {
+            if (ring >= 0 && sel != null && sel.isFolder && openFolder?.key != sel.key) {
                 postDelayed(openFolderLater, FOLDER_DWELL_MS)
             }
             invalidate()
@@ -590,28 +590,29 @@ class RadialMenuView(
 
     /** Opens the highlighted folder right away (finger lifted on it). */
     fun openSelectedFolder() {
-        if (selRing == 0 && selSlot >= 0) openFolderAt(selSlot)
+        if (selRing >= 0 && selSlot >= 0) openFolderAt(selRing, selSlot)
     }
 
-    /** Opens the folder on inner-ring [slot] now (release or tap on it). No-op if not a folder. */
-    fun openFolderAt(slot: Int) {
-        val inner = favRing ?: return
-        val folder = inner.items.getOrNull(slot)?.takeIf { it.isFolder && it.children.isNotEmpty() } ?: return
+    /** Opens the folder at [ringIndex]/[slot] now (release or tap on it). No-op if not a folder. */
+    fun openFolderAt(ringIndex: Int, slot: Int) {
+        val parent = baseRings.getOrNull(ringIndex) ?: return
+        val folder = parent.items.getOrNull(slot)?.takeIf { it.isFolder && it.children.isNotEmpty() } ?: return
         removeCallbacks(openFolderLater)
         if (openFolder?.key == folder.key) return
-        val outerR = dp(OUTER_DP)
+        val outerR = dp(INNER_DP + (ringIndex + 1) * RING_STEP_DP)
         val n = folder.children.size
         val step = Math.toDegrees(((iconSize + dp(16f)) / outerR).toDouble()).toFloat()
         val total = (n - 1) * step
-        val base = slotAngle(slot, inner.items.size)
+        val base = slotAngle(slot, parent.items.size)
         // Centre the fan on the folder, but keep it within the half-ring.
         val lo = facing - span / 2f + total / 2f
         val hi = facing + span / 2f - total / 2f
         val c = if (lo <= hi) base.coerceIn(lo, hi) else facing
         val angles = FloatArray(n) { i -> c + dir * (-total / 2f + i * step) }
         openFolder = folder
+        folderRing = ringIndex
         folderSlot = slot
-        rings = listOf(inner, Ring(folder.children, outerR, angles))
+        rings = baseRings.take(ringIndex + 1) + Ring(folder.children, outerR, angles)
         if (Prefs.haptics(context)) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         folderAnim?.cancel()
         folderAnim = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -630,9 +631,10 @@ class RadialMenuView(
         removeCallbacks(openFolderLater)
         folderAnim?.cancel()
         openFolder = null
+        folderRing = -1
         folderSlot = -1
         folderProgress = 1f
-        rings = listOfNotNull(favRing, recentRing)
+        rings = baseRings
     }
 
     override fun onDetachedFromWindow() {
@@ -681,7 +683,7 @@ class RadialMenuView(
                 val sel = selected
                 if (sel != null && sel.isFolder) {
                     // Tapping a folder opens it; the next tap picks one of its apps.
-                    openFolderAt(selSlot)
+                    openFolderAt(selRing, selSlot)
                     return true
                 }
                 onPick = null
@@ -761,9 +763,10 @@ class RadialMenuView(
         val dist = hypot(dx, dy)
         if (dist < deadZone) return -1 to -1
 
-        val ringIndex = if (rings.size == 1) 0 else {
-            val boundary = (rings[0].radius + rings[1].radius) / 2f
-            if (dist < boundary) 0 else 1
+        var ringIndex = 0
+        for (i in 0 until rings.lastIndex) {
+            val boundary = (rings[i].radius + rings[i + 1].radius) / 2f
+            if (dist >= boundary) ringIndex = i + 1
         }
         val ring = rings[ringIndex]
 
@@ -794,8 +797,8 @@ class RadialMenuView(
             floor((dir * rel + span / 2f) / step).toInt().coerceIn(0, ring.items.lastIndex)
         }
 
-        // Tap mode: only a tap on (or right next to) an icon picks it. A tap on the dimmed
-        // background closes the menu. Drag mode stays forgiving so a slide never misses.
+        // Tap mode: only a tap on (or right next to) an icon picks it. A tap on the background
+        // closes the menu. Drag mode stays forgiving so a slide never misses.
         if (onPick != null) {
             val a = Math.toRadians(angleOf(ring, slot).toDouble())
             val ix = ring.radius * kotlin.math.cos(a).toFloat()
@@ -811,8 +814,6 @@ class RadialMenuView(
         getLocationOnScreen(screenLoc)
         val p = progress.coerceIn(0f, 1.2f)
         val fade = progress.coerceIn(0f, 1f)
-        scrim.alpha = (fade * theme.scrimAlpha).toInt()
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrim)
         drawDial(canvas, p, fade)
         drawSnooze(canvas, p, fade)
     }
@@ -854,16 +855,16 @@ class RadialMenuView(
         var selCenterX = 0f
         var selCenterY = 0f
         rings.forEachIndexed { ri, ring ->
-            val folderRing = ring.angles != null
-            val r = (if (folderRing) folderRadius(ring) else ring.radius) * (0.55f + 0.45f * p)
-            val ringFade = if (folderRing) fade * folderProgress.coerceIn(0f, 1f) else fade
+            val folderRingHere = ring.angles != null
+            val r = (if (folderRingHere) folderRadius(ring) else ring.radius) * (0.55f + 0.45f * p)
+            val ringFade = if (folderRingHere) fade * folderProgress.coerceIn(0f, 1f) else fade
             ring.items.forEachIndexed { si, app ->
                 val a = Math.toRadians(angleOf(ring, si).toDouble())
                 val x = cx + r * cos(a).toFloat()
                 val y = cy + r * sin(a).toFloat()
                 val isSelected = ri == selRing && si == selSlot
                 val size = iconSize * (if (isSelected) 1.3f else 1f) * ringFade
-                if (ri == 0 && si == folderSlot && !isSelected) {
+                if (ri == folderRing && si == folderSlot && !isSelected) {
                     // Keep the open folder lit while you pick from it.
                     canvas.drawCircle(x, y, size * 0.66f, glow)
                 }
@@ -1015,11 +1016,6 @@ class RadialMenuView(
         val sx = snoozeX()
         val sy = snoozeY()
         val open = snoozeProgress.coerceIn(0f, 1f)
-        if (open > 0f) {
-            // Dim the dial so the times stand out; it ignores the finger meanwhile.
-            scrim.alpha = (fade * open * theme.scrimAlpha * 0.8f).toInt()
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrim)
-        }
 
         val br = snoozeButtonR * (0.55f + 0.45f * p)
         if (onSnoozeButton || (snoozeOpen && snoozeSel < 0)) canvas.drawCircle(sx, sy, br * 1.3f, glow)
@@ -1117,9 +1113,9 @@ class RadialMenuView(
         }
     }
 
-    /** Open-folder apps glide out from the inner ring to the outer one. */
+    /** Open-folder apps glide out from the parent ring to the next outer one. */
     private fun folderRadius(ring: Ring): Float {
-        val inner = favRing?.radius ?: ring.radius
+        val inner = baseRings.getOrNull(folderRing)?.radius ?: ring.radius
         return inner + (ring.radius - inner) * folderProgress
     }
 
@@ -1140,7 +1136,7 @@ class RadialMenuView(
 
     companion object {
         private const val INNER_DP = 122f
-        private const val OUTER_DP = 208f
+        private const val RING_STEP_DP = 86f
         private const val ICON_DP = 46f
         /** Matches the dial's [span]; used to fit a ring's icons side by side. */
         private const val SPAN_DEG = 160f
@@ -1169,27 +1165,24 @@ class RadialMenuView(
         private const val SNOOZE_LEAVE_DP = 36f
 
         /**
-         * Radius of the only ring when there are no favourites: the inner ring, or further out
+         * Radius of the only ring when only one ring is shown: the inner ring, or further out
          * if [count] icons wouldn't fit on it without overlapping.
          */
         private fun soloRingDp(count: Int): Float =
             maxOf(INNER_DP, count * (ICON_DP + ICON_GAP_DP) / Math.toRadians(SPAN_DEG.toDouble()).toFloat())
 
         /** How far the menu reaches above and below its centre, in px. */
-        /** Pass hasRecents = true when favourites include a folder: open folders use the outer ring. */
         fun halfExtentPx(
             context: Context,
-            hasFavorites: Boolean,
-            hasRecents: Boolean,
+            ringCount: Int,
+            soloCount: Int = Prefs.MAX_RECENTS,
             hasSliders: Boolean = true,
             scale: Float = 1f,
         ): Float {
             val outer = when {
-                hasFavorites && hasRecents -> OUTER_DP
-                hasFavorites -> INNER_DP
-                // Recents alone: their ring can sit a little further out (see soloRingDp).
-                hasRecents -> soloRingDp(Prefs.MAX_RECENTS)
-                else -> 0f
+                ringCount <= 0 -> 0f
+                ringCount == 1 -> soloRingDp(soloCount)
+                else -> INNER_DP + (ringCount - 1) * RING_STEP_DP
             }
             // The brightness and volume sliders sit outside the outermost ring.
             val slider = (if (outer > 0f) outer else INNER_DP) + SLIDER_GAP_DP + SLIDER_TRACK_DP

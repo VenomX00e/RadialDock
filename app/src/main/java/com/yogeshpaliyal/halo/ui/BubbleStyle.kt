@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -306,8 +307,8 @@ fun DialThemeCard(
     onIconShape: (IconShape) -> Unit,
     themedIcons: Boolean,
     onThemedIcons: (Boolean) -> Unit,
-    dialSize: com.yogeshpaliyal.halo.data.DialSize,
-    onDialSize: (com.yogeshpaliyal.halo.data.DialSize) -> Unit,
+    dialScale: Float,
+    onDialScale: (Float) -> Unit,
 ) {
     DockCard {
         Column(Modifier.padding(vertical = 14.dp)) {
@@ -320,30 +321,35 @@ fun DialThemeCard(
             Spacer(Modifier.height(10.dp))
             DialThemeRow(theme, palette, onTheme)
             Spacer(Modifier.height(14.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.dial_size_title),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    "${(dialScale * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
             Text(
-                stringResource(R.string.dial_size_title),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(horizontal = 20.dp),
-            )
-            Text(
-                stringResource(R.string.dial_size_body),
+                stringResource(R.string.dial_size_slider_body),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
-            Spacer(Modifier.height(6.dp))
-            Row(
-                Modifier.padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                com.yogeshpaliyal.halo.data.DialSize.entries.forEach { size ->
-                    FilterChip(
-                        selected = size == dialSize,
-                        onClick = { onDialSize(size) },
-                        label = { Text(stringResource(size.labelRes)) },
-                    )
-                }
-            }
+            Slider(
+                value = dialScale,
+                onValueChange = onDialScale,
+                valueRange = com.yogeshpaliyal.halo.data.Prefs.MIN_DIAL_SCALE..com.yogeshpaliyal.halo.data.Prefs.MAX_DIAL_SCALE,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
             Spacer(Modifier.height(14.dp))
             Text(
                 stringResource(R.string.icon_shape_title),

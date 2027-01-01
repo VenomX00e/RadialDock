@@ -26,8 +26,10 @@ import com.yogeshpaliyal.halo.data.AppEntry
 import com.yogeshpaliyal.halo.data.AppRepository
 import com.yogeshpaliyal.halo.data.Folders
 import com.yogeshpaliyal.halo.data.Prefs
+import com.yogeshpaliyal.halo.data.Rings
 import com.yogeshpaliyal.halo.data.TapAction
 import cu.axel.smartdock.R
+import cu.axel.smartdock.services.DockService
 import cu.axel.smartdock.utils.DeviceUtils
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -146,7 +148,7 @@ class RadialHost(private val context: Context) {
                 docks.forEach { it.view?.refreshStyle() }
             Prefs.KEY_DUAL_BUBBLE, Prefs.KEY_DUAL_BUBBLE_WIDE_ONLY -> updateSecondBubble()
             Prefs.KEY_HIDE_IN_APPS, Prefs.KEY_SIDEBAR_HIDE_IN_APPS -> updateAppWatch()
-            Prefs.KEY_NOTIFICATION_DOTS, Prefs.KEY_FAVORITES, Prefs.KEY_FOLDERS -> updateBubbleBadge()
+            Prefs.KEY_NOTIFICATION_DOTS, Prefs.KEY_FAVORITES, Prefs.KEY_RINGS, Prefs.KEY_FOLDERS -> updateBubbleBadge()
             Prefs.KEY_SIDEBAR_RIGHT, Prefs.KEY_SIDEBAR_BOTH_EDGES -> rebuildSidebars()
             Prefs.KEY_SIDEBAR_OFFSET_PCT, Prefs.KEY_SIDEBAR_THICKNESS_DP,
             Prefs.KEY_SIDEBAR_HEIGHT_DP, Prefs.KEY_SIDEBAR_GRAB_PADDING_DP -> {
@@ -163,7 +165,7 @@ class RadialHost(private val context: Context) {
 
     private fun updateBubbleBadge() {
         val on = Prefs.notificationDots(context) &&
-            Folders.expand(context, Prefs.favorites(context)).any { it in NotificationBadges.keys }
+            Folders.expand(context, Rings.allPinnedKeys(context)).any { it in NotificationBadges.keys }
         docks.forEach { it.view?.badge = on }
     }
 
@@ -435,19 +437,52 @@ class RadialHost(private val context: Context) {
         ownerBar: SidebarDock?,
     ) {
         removeMenu(animate = false)
-        val favorites = repo.favorites().filter { !it.isFolder || it.children.isNotEmpty() }
-        val recents = if (Prefs.showRecents(context)) {
-            repo.recents(Prefs.recentCount(context), excludeKeys = favorites.mapTo(HashSet()) { it.key }, forRing = true)
-        } else {
-            emptyList()
+        val configs = Rings.all(context)
+        val showRecentsGlobal = Prefs.showRecents(context)
+        val maxRecentsSetting = Prefs.recentCount(context)
+
+        val splitPanes = if (configs.any { it.showActiveSplit }) DockService.captureVisibleWindows() else emptyList()
+        val activeSplit = if (splitPanes.size >= 2) repo.activeSplitEntry(splitPanes) else null
+        val splitExcludePkgs = if (activeSplit != null) splitPanes.mapTo(HashSet()) { it.packageName } else emptySet()
+
+        val usedKeys = configs.flatMap { it.pinned }.toMutableSet()
+        var splitPlaced = false
+        val ringItems = configs.mapIndexed { i, cfg ->
+            val maxSlots = Rings.maxSlots(i)
+            val pinned = cfg.pinned.mapNotNull { repo.entryFor(it) }
+                .filter { !it.isFolder || it.children.isNotEmpty() }
+                .take(maxSlots)
+            val items = pinned.toMutableList()
+            if (cfg.showActiveSplit && activeSplit != null && !splitPlaced && items.size < maxSlots) {
+                items += activeSplit
+                splitPlaced = true
+            }
+            if (cfg.fillRecents && showRecentsGlobal && items.size < maxSlots) {
+                val room = (maxSlots - items.size).coerceAtMost(maxRecentsSetting)
+                val fill = repo.recents(room, excludeKeys = usedKeys + splitExcludePkgs, forRing = true)
+                fill.forEach { usedKeys += it.key }
+                items += fill
+            }
+            items.toList()
         }
+        val visibleRings = ringItems.filter { it.isNotEmpty() }
+        val extentRings = run {
+            var count = visibleRings.size
+            visibleRings.forEachIndexed { idx, list ->
+                if (list.any { it.isFolder && it.children.isNotEmpty() }) {
+                    count = maxOf(count, idx + 2)
+                }
+            }
+            count
+        }
+        val soloCount = visibleRings.firstOrNull()?.size ?: Prefs.MAX_RECENTS
 
         val showBrightness = Prefs.brightnessSlider(context)
         val showVolume = Prefs.volumeSlider(context)
         val fullHalf = RadialMenuView.halfExtentPx(
-            context,
-            favorites.isNotEmpty(),
-            recents.isNotEmpty() || favorites.any { it.isFolder },
+            context = context,
+            ringCount = extentRings,
+            soloCount = soloCount,
             hasSliders = showBrightness || showVolume,
         )
         val screen = screenSize()
@@ -458,7 +493,7 @@ class RadialHost(private val context: Context) {
         } else {
             1f
         }
-        val scale = minOf(Prefs.dialSize(context).scale, fit).coerceIn(MIN_DIAL_SCALE, 1f)
+        val scale = minOf(Prefs.dialScale(context), fit).coerceIn(MIN_DIAL_SCALE, Prefs.MAX_DIAL_SCALE)
         val half = fullHalf * scale
         val lo = top + half
         val hi = screenH - bottom - half
@@ -478,8 +513,7 @@ class RadialHost(private val context: Context) {
             anchorScreenX = anchorScreenX,
             anchorScreenY = centerY,
             onRightEdge = onRightEdge,
-            favorites = favorites,
-            recents = recents,
+            ringItems = ringItems,
             badged = if (Prefs.notificationDots(context)) NotificationBadges.keys else emptySet(),
             showBrightness = showBrightness,
             showVolume = showVolume,
@@ -923,7 +957,7 @@ class RadialHost(private val context: Context) {
     companion object {
         private const val APP_WATCH_MS = 1000L
         private const val TUCK_FRACTION = 0.5f
-        private const val MIN_DIAL_SCALE = 0.5f
+        private const val MIN_DIAL_SCALE = 0.38f
         private const val TUCK_DELAY_MS = 1500L
         private const val WIDE_SCREEN_DP = 600
 

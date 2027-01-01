@@ -46,11 +46,31 @@ data class Workspace(
 
 object Workspaces {
     const val PREFIX = "workspace:"
+    const val ACTIVE_PREFIX = "active_split:"
     private const val MAX = 20
     private const val MAX_LABEL = 36
     private const val LAUNCH_STAGGER_MS = 140L
 
+    @Volatile
+    var lastActiveSplit: Workspace? = null
+
     fun isWorkspaceKey(key: String) = key.startsWith(PREFIX)
+    fun isActiveSplitKey(key: String) = key.startsWith(ACTIVE_PREFIX)
+
+    fun defaultLabel(context: Context, panes: List<WorkspacePane>, fallbackIndex: Int = 1): String {
+        val pm = context.packageManager
+        val names = panes.take(3).map { p ->
+            runCatching {
+                pm.getApplicationLabel(pm.getApplicationInfo(p.packageName, 0)).toString()
+            }.getOrDefault(p.packageName.substringAfterLast('.'))
+        }
+        return buildString {
+            append(names.joinToString(" / "))
+            if (panes.size > 3) append(" +${panes.size - 3}")
+        }.take(MAX_LABEL).ifEmpty {
+            context.getString(R.string.workspace_default_name, fallbackIndex)
+        }
+    }
 
     fun all(context: Context): List<Workspace> {
         val json = Prefs.workspacesJson(context) ?: return emptyList()
@@ -176,7 +196,7 @@ object Workspaces {
 
     fun delete(context: Context, key: String) {
         write(context, all(context).filterNot { it.key == key })
-        Prefs.setFavorites(context, Prefs.favorites(context) - key)
+        Rings.removeKeyEverywhere(context, key)
         Folders.removeItem(context, key)
     }
 
