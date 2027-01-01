@@ -185,16 +185,43 @@ fun MutedWhenDisabled(
                         val slop = viewConfiguration.touchSlop
                         awaitPointerEventScope {
                             while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Main)
-                                val changes = event.changes
-                                val isVerticalScroll = changes.any { c ->
-                                    val delta = c.position - c.previousPosition
-                                    kotlin.math.abs(delta.y) > slop * 0.5f &&
-                                        kotlin.math.abs(delta.y) > kotlin.math.abs(delta.x)
-                                }
-                                if (!isVerticalScroll) {
-                                    // Swallow taps, holds, and horizontal slider drags while letting vertical scrolling pass to LazyColumn.
-                                    changes.forEach { it.consume() }
+                                // Wait for DOWN without consuming so parent LazyColumn sees the gesture natively.
+                                val downEvent = awaitPointerEvent(PointerEventPass.Main)
+                                val down = downEvent.changes.firstOrNull { it.pressed } ?: continue
+                                val pointerId = down.id
+                                val startPos = down.position
+                                var verticalScroll = false
+                                var horizontalDrag = false
+
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Main)
+                                    val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                    val dx = kotlin.math.abs(change.position.x - startPos.x)
+                                    val dy = kotlin.math.abs(change.position.y - startPos.y)
+
+                                    if (!verticalScroll && !horizontalDrag) {
+                                        if (dy > slop && dy > dx) {
+                                            verticalScroll = true
+                                        } else if (dx > slop && dx >= dy) {
+                                            horizontalDrag = true
+                                        }
+                                    }
+
+                                    when {
+                                        verticalScroll -> {
+                                            // Let LazyColumn handle every move and up untouched for native scroll & fling.
+                                        }
+                                        horizontalDrag -> {
+                                            // Block horizontal drags (e.g., sliders).
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                        !change.pressed -> {
+                                            // Block tap release from activating rows/buttons/switches underneath.
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                    }
+
+                                    if (event.changes.none { it.pressed }) break
                                 }
                             }
                         }

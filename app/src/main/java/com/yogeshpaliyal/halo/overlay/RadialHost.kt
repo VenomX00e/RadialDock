@@ -58,7 +58,9 @@ class RadialHost(private val context: Context) {
     private var sliderHud: EdgeSliderHud? = null
     private var sliderHudOwner: SidebarDock? = null
     private var sliderHudOnRight = true
-    private var sliderHudRemoving = false
+    private var sliderHudVisible = false
+    private var sliderHudOffsetPx = 0
+    private var sliderHudClampedY = 0
     private val hideSliderHudRunnable = Runnable { fadeOutSliderHud() }
     private var slideAction = SidebarSlideAction.OFF
     private var slideStartValue = 0f
@@ -919,12 +921,7 @@ class RadialHost(private val context: Context) {
 
     // --- Edge Slider HUD ------------------------------------------------------------------
 
-    private fun showOrUpdateSliderHud(
-        owner: SidebarDock,
-        iconRes: Int,
-        fraction: Float?,
-        text: String,
-    ) {
+    private fun computeSliderHudPosition(owner: SidebarDock): Pair<Int, Int> {
         val density = context.resources.displayMetrics.density
         val screen = screenSize()
         val (top, bottom) = safeInsets()
@@ -933,25 +930,51 @@ class RadialHost(private val context: Context) {
         val rawCenterY = (owner.params.y + owner.params.height / 2) - estHalfHeightPx
         val minY = top + (12f * density).toInt()
         val maxY = (screen.y - bottom - (52f * density).toInt()).coerceAtLeast(minY)
-        val clampedY = rawCenterY.coerceIn(minY, maxY)
+        return barOffsetPx to rawCenterY.coerceIn(minY, maxY)
+    }
+
+    private fun showOrUpdateSliderHud(
+        owner: SidebarDock,
+        iconRes: Int,
+        fraction: Float?,
+        text: String,
+    ) {
+        val density = context.resources.displayMetrics.density
+        val slideOffsetPx = (if (owner.onRight) 6f else -6f) * density
+        val barOffsetPx = sliderHudOffsetPx
+        val clampedY = sliderHudClampedY
 
         main.removeCallbacks(hideSliderHudRunnable)
         sliderHudOwner = owner
 
         val existing = sliderHud
         if (existing != null && sliderHudOnRight == owner.onRight) {
-            if (sliderHudRemoving) {
-                sliderHudRemoving = false
-                existing.animate().cancel()
-                existing.alpha = 1f
-                existing.refreshTheme()
-            }
             existing.update(iconRes, fraction, text)
             val lp = existing.layoutParams as? WindowManager.LayoutParams
             if (lp != null && (lp.x != barOffsetPx || lp.y != clampedY)) {
                 lp.x = barOffsetPx
                 lp.y = clampedY
                 runCatching { wm.updateViewLayout(existing, lp) }
+            }
+            if (!sliderHudVisible) {
+                sliderHudVisible = true
+                existing.animate().cancel()
+                if (existing.visibility != View.VISIBLE) {
+                    existing.refreshTheme()
+                    existing.alpha = 0f
+                    existing.translationX = slideOffsetPx
+                    existing.scaleX = 0.96f
+                    existing.scaleY = 0.96f
+                    existing.visibility = View.VISIBLE
+                }
+                existing.animate()
+                    .alpha(1f)
+                    .translationX(0f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(75L)
+                    .setInterpolator(DecelerateInterpolator())
+                    .start()
             }
             return
         }
@@ -965,9 +988,19 @@ class RadialHost(private val context: Context) {
         sliderHud = hud
         sliderHudOwner = owner
         sliderHudOnRight = owner.onRight
-        sliderHudRemoving = false
+        sliderHudVisible = true
         hud.alpha = 0f
-        hud.animate().alpha(1f).setDuration(120L).start()
+        hud.translationX = slideOffsetPx
+        hud.scaleX = 0.96f
+        hud.scaleY = 0.96f
+        hud.animate()
+            .alpha(1f)
+            .translationX(0f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(75L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
     }
 
     private fun scheduleHideSliderHud() {
@@ -979,13 +1012,22 @@ class RadialHost(private val context: Context) {
 
     private fun fadeOutSliderHud() {
         val hud = sliderHud ?: return
-        sliderHudRemoving = true
+        val density = context.resources.displayMetrics.density
+        val slideOffsetPx = (if (sliderHudOnRight) 6f else -6f) * density
+        sliderHudVisible = false
         hud.animate().cancel()
-        hud.animate().alpha(0f).setDuration(180L).withEndAction {
-            if (sliderHud === hud) {
-                removeSliderHud()
+        hud.animate()
+            .alpha(0f)
+            .translationX(slideOffsetPx)
+            .scaleX(0.96f)
+            .scaleY(0.96f)
+            .setDuration(150L)
+            .withEndAction {
+                if (sliderHud === hud && !sliderHudVisible) {
+                    hud.visibility = View.INVISIBLE
+                }
             }
-        }.start()
+            .start()
     }
 
     private fun removeSliderHud() {
@@ -993,7 +1035,7 @@ class RadialHost(private val context: Context) {
         val hud = sliderHud
         sliderHud = null
         sliderHudOwner = null
-        sliderHudRemoving = false
+        sliderHudVisible = false
         if (hud != null) {
             hud.animate().cancel()
             runCatching { wm.removeView(hud) }
@@ -1104,6 +1146,9 @@ class RadialHost(private val context: Context) {
             val action = Prefs.sidebarSlideAction(ctx)
             if (action == SidebarSlideAction.OFF) return false
             slideAction = action
+            val (offsetPx, clampedY) = computeSliderHudPosition(this)
+            sliderHudOffsetPx = offsetPx
+            sliderHudClampedY = clampedY
             val density = ctx.resources.displayMetrics.density
             slideDragRangePx = if (action == SidebarSlideAction.MUSIC_SCRUB) {
                 (params.height * 1.15f).coerceAtLeast(160f * density)

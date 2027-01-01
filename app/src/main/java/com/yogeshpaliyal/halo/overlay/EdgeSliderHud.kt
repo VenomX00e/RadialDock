@@ -39,6 +39,7 @@ class EdgeSliderHud(context: Context) : LinearLayout(context) {
     private var accentColor = 0xFF8AB4F8.toInt()
     private var trackColor = 0x33FFFFFF
     private var textColor = 0xFFF3F4F6.toInt()
+    private var lastIconRes = 0
 
     init {
         orientation = HORIZONTAL
@@ -59,6 +60,8 @@ class EdgeSliderHud(context: Context) : LinearLayout(context) {
             textSize = 12.5f
             isSingleLine = true
             typeface = android.graphics.Typeface.DEFAULT_BOLD
+            fontFeatureSettings = "tnum"
+            minWidth = dp(40f)
             gravity = Gravity.END
         }
         addView(labelView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
@@ -97,16 +100,21 @@ class EdgeSliderHud(context: Context) : LinearLayout(context) {
     }
 
     fun update(@DrawableRes iconRes: Int, fraction: Float?, text: String) {
-        iconView.setImageDrawable(ContextCompat.getDrawable(context, iconRes)?.mutate())
-        iconView.setColorFilter(textColor)
+        if (iconRes != lastIconRes) {
+            lastIconRes = iconRes
+            iconView.setImageDrawable(ContextCompat.getDrawable(context, iconRes)?.mutate())
+            iconView.setColorFilter(textColor)
+        }
         if (fraction != null) {
-            barView.visibility = View.VISIBLE
+            if (barView.visibility != View.VISIBLE) barView.visibility = View.VISIBLE
             barView.fraction = fraction.coerceIn(0f, 1f)
             barView.invalidate()
         } else {
-            barView.visibility = View.GONE
+            if (barView.visibility != View.GONE) barView.visibility = View.GONE
         }
-        labelView.text = text
+        if (labelView.text.toString() != text) {
+            labelView.text = text
+        }
     }
 
     private fun withAlpha(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha shl 24)
