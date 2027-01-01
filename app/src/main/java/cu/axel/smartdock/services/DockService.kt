@@ -392,11 +392,9 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         //Play startup sound
         DeviceUtils.playEventSound(this, "startup_sound")
 
-        //Show the dock
-        if (sharedPreferences.getBoolean("pin_dock", true))
-            pinDock()
-        else {
-            updateActivationMethod()
+        // Show overlays according to Dock and master RadialDock active flags
+        applyOverlayState()
+        if (isDockAllowed() && !sharedPreferences.getBoolean("pin_dock", true)) {
             Toast.makeText(context, R.string.start_message, Toast.LENGTH_LONG).show()
         }
 
@@ -515,7 +513,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        if (!isPinned)
+        if (!isDockAllowed() || !isPinned)
             return
 
         if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
@@ -776,7 +774,44 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         if (isPinned) unpinDock() else pinDock()
     }
 
+    private fun isDockAllowed(): Boolean =
+        sharedPreferences.getBoolean(com.yogeshpaliyal.halo.data.Prefs.KEY_DOCK_ENABLED, true) &&
+            sharedPreferences.getBoolean(com.yogeshpaliyal.halo.data.Prefs.KEY_SERVICE_ACTIVE, true)
+
+    private fun applyOverlayState() {
+        val serviceActive = sharedPreferences.getBoolean(
+            com.yogeshpaliyal.halo.data.Prefs.KEY_SERVICE_ACTIVE,
+            true
+        )
+        radialHost?.setSuspended(!serviceActive)
+        com.yogeshpaliyal.halo.overlay.HaloTileService.requestUpdate(this)
+
+        if (dock == null) return
+
+        if (!isDockAllowed()) {
+            dockHandler.removeCallbacksAndMessages(null)
+            isPinned = false
+            pinBtn.setImageResource(R.drawable.ic_unpin)
+            if (appMenuVisible) hideAppMenu()
+            if (quickSettingsPanelVisible) hideQuickSettingsPanel()
+            dockLayout.visibility = View.GONE
+            dock!!.visibility = View.GONE
+            dockHandle?.visibility = View.GONE
+            topRightCorner?.visibility = View.GONE
+            bottomRightCorner?.visibility = View.GONE
+            return
+        }
+
+        updateCorners()
+        if (sharedPreferences.getBoolean("pin_dock", true)) {
+            pinDock()
+        } else {
+            updateActivationMethod()
+        }
+    }
+
     private fun showDock() {
+        if (!isDockAllowed()) return
         //Hack to hide the dock on the lockscreen at boot
         dock!!.isVisible = !keyguardManager.isKeyguardLocked
         dockHandle!!.visibility = View.GONE
@@ -794,9 +829,10 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     }
 
     fun pinDock() {
+        if (!isDockAllowed()) return
         isPinned = true
         pinBtn.setImageResource(R.drawable.ic_pin)
-        if (dockLayout.isGone)
+        if (dockLayout.isGone || dock!!.visibility != View.VISIBLE)
             showDock()
     }
 
@@ -816,6 +852,11 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                     override fun onAnimationStart(p1: Animation) {}
                     override fun onAnimationEnd(p1: Animation) {
                         dockLayout.visibility = View.GONE
+                        if (!isDockAllowed()) {
+                            dock?.visibility = View.GONE
+                            dockHandle?.visibility = View.GONE
+                            return
+                        }
                         val activationMethod =
                             sharedPreferences.getString("activation_method", "swipe")!!
                         if (activationMethod == "swipe") {
@@ -1419,18 +1460,30 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             preferSecondaryDisplay = sharedPreferences.getBoolean("prefer_last_display", false)
             if (DeviceUtils.getDisplays(this).size > 1)
                 restartUI()
+        } else if (preference == com.yogeshpaliyal.halo.data.Prefs.KEY_DOCK_ENABLED ||
+            preference == com.yogeshpaliyal.halo.data.Prefs.KEY_SERVICE_ACTIVE
+        ) {
+            applyOverlayState()
+        } else if (preference == com.yogeshpaliyal.halo.data.Prefs.KEY_BUBBLE_ENABLED ||
+            preference == com.yogeshpaliyal.halo.data.Prefs.KEY_SIDEBAR_ENABLED
+        ) {
+            com.yogeshpaliyal.halo.overlay.HaloTileService.requestUpdate(this)
         }
     }
 
     private fun updateDockTrigger() {
-        if (!isPinned) {
-            val height = sharedPreferences.getString("dock_activation_area", "10")!!.toInt()
-            dockLayoutParams.height = Utils.dpToPx(context, height)
-            windowManager.updateViewLayout(dock, dockLayoutParams)
-        }
+        if (!isDockAllowed() || isPinned) return
+        val height = sharedPreferences.getString("dock_activation_area", "10")!!.toInt()
+        dockLayoutParams.height = Utils.dpToPx(context, height)
+        windowManager.updateViewLayout(dock, dockLayoutParams)
     }
 
     private fun updateActivationMethod() {
+        if (!isDockAllowed()) {
+            dock?.visibility = View.GONE
+            dockHandle?.visibility = View.GONE
+            return
+        }
         if (!isPinned) {
             val method = sharedPreferences.getString("activation_method", "swipe")
             if (method == "swipe") {
@@ -1950,12 +2003,13 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     }
 
     private fun updateCorners() {
-        topRightCorner!!.visibility = if (sharedPreferences.getBoolean(
+        val allowed = isDockAllowed()
+        topRightCorner!!.visibility = if (allowed && sharedPreferences.getBoolean(
                 "enable_corner_top_right",
                 false
             )
         ) View.VISIBLE else View.GONE
-        bottomRightCorner!!.visibility = if (sharedPreferences.getBoolean(
+        bottomRightCorner!!.visibility = if (allowed && sharedPreferences.getBoolean(
                 "enable_corner_bottom_right",
                 false
             )

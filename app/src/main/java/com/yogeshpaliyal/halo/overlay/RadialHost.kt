@@ -62,7 +62,7 @@ class RadialHost(private val context: Context) {
 
     fun attach() {
         instance = this
-        if (Prefs.enabled(context) && DeviceUtils.canDrawOverOtherApps(context)) {
+        if (Prefs.enabled(context) && Prefs.serviceActive(context) && DeviceUtils.canDrawOverOtherApps(context)) {
             startInternal()
         }
     }
@@ -70,6 +70,16 @@ class RadialHost(private val context: Context) {
     fun detach() {
         stopInternal()
         if (instance === this) instance = null
+    }
+
+    /** Pauses or resumes Radial overlays without altering the user's bubble/side bar toggles. */
+    fun setSuspended(suspended: Boolean) {
+        if (suspended) {
+            stopInternal()
+        } else if (Prefs.enabled(context) && (Prefs.bubbleEnabled(context) || Prefs.sidebarEnabled(context))) {
+            startInternal()
+            syncTriggers()
+        }
     }
 
     fun onConfigurationChanged() {
@@ -88,7 +98,7 @@ class RadialHost(private val context: Context) {
 
     private fun startInternal() {
         if (started) return
-        if (!DeviceUtils.canDrawOverOtherApps(context)) return
+        if (!DeviceUtils.canDrawOverOtherApps(context) || !Prefs.serviceActive(context)) return
         started = true
         Prefs.registerListener(context, prefListener)
         NotificationBadges.addListener(badgeListener)

@@ -68,6 +68,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -260,6 +261,195 @@ private fun HeroToggleRow(
             modifier = Modifier.weight(1f),
         )
         Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+/** HeroCard-style status & toggle banner for the Dock tab, matching Radial's [HeroCard]. */
+@Composable
+fun DockHeroCard(
+    dockEnabled: Boolean,
+    serviceActive: Boolean,
+    ready: Boolean,
+    onToggleDock: (Boolean) -> Unit,
+    onOpenPermissions: () -> Unit,
+) {
+    val active = ready && serviceActive && dockEnabled
+    val titleRes = when {
+        !ready -> R.string.dock_hero_setup
+        !serviceActive -> R.string.dock_hero_paused
+        dockEnabled -> R.string.dock_hero_on
+        else -> R.string.dock_hero_off
+    }
+    val subtitleRes = when {
+        !ready -> R.string.dock_hero_setup_hint
+        !serviceActive -> R.string.dock_hero_paused_hint
+        dockEnabled -> R.string.dock_hero_on_hint
+        else -> R.string.dock_hero_off_hint
+    }
+    val contentColor = if (active) MaterialTheme.colorScheme.onTertiaryContainer
+    else MaterialTheme.colorScheme.onSurface
+    val subtleColor = if (active) MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
+    else MaterialTheme.colorScheme.onSurfaceVariant
+
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = if (active) MaterialTheme.colorScheme.tertiaryContainer
+            else MaterialTheme.colorScheme.surface,
+        ),
+        border = androidx.compose.foundation.BorderStroke(
+            width = DockStyle.CardStrokeWidth,
+            color = if (active) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outline,
+        ),
+        shape = DockStyle.StatusCardShape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpenPermissions() },
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(start = 20.dp, end = 8.dp, top = 18.dp, bottom = 16.dp),
+            ) {
+                Text(
+                    stringResource(titleRes),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = contentColor,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(subtitleRes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = subtleColor,
+                )
+                Spacer(Modifier.height(12.dp))
+                HeroToggleRow(
+                    label = stringResource(R.string.dock_hero_toggle),
+                    checked = active,
+                    labelColor = contentColor,
+                    onCheckedChange = onToggleDock,
+                )
+            }
+            DockPreview(
+                active = active,
+                modifier = Modifier
+                    .width(156.dp)
+                    .height(140.dp)
+                    .padding(end = 12.dp),
+            )
+        }
+    }
+}
+
+/** Miniature preview of the bottom dock bar to mirror [RadialPreview] inside [DockHeroCard]. */
+@Composable
+private fun DockPreview(
+    active: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val barBg = MaterialTheme.colorScheme.surface.copy(alpha = if (active) 0.9f else 0.55f)
+    val barStroke = MaterialTheme.colorScheme.outline.copy(alpha = if (active) 0.85f else 0.45f)
+    val accent = MaterialTheme.colorScheme.primary.copy(alpha = if (active) 1f else 0.35f)
+    val runningDot = MaterialTheme.colorScheme.tertiary.copy(alpha = if (active) 1f else 0.3f)
+    val slot = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (active) 0.28f else 0.14f)
+    val tray = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (active) 0.22f else 0.12f)
+
+    Canvas(modifier) {
+        val barH = 32.dp.toPx()
+        val barW = size.width - 8.dp.toPx()
+        val barX = (size.width - barW) / 2f
+        val barY = size.height - barH - 18.dp.toPx()
+        val barRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
+
+        // Subtle floating mini-window cards above the dock
+        val winW = 52.dp.toPx()
+        val winH = 34.dp.toPx()
+        val winY = barY - winH - 16.dp.toPx()
+        drawRoundRect(
+            color = barBg,
+            topLeft = Offset(barX + 10.dp.toPx(), winY),
+            size = Size(winW, winH),
+            cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
+        )
+        drawRoundRect(
+            color = barStroke,
+            topLeft = Offset(barX + 10.dp.toPx(), winY),
+            size = Size(winW, winH),
+            cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
+            style = Stroke(width = 1.dp.toPx()),
+        )
+        drawRoundRect(
+            color = barBg,
+            topLeft = Offset(barX + barW - winW - 8.dp.toPx(), winY - 10.dp.toPx()),
+            size = Size(winW, winH + 6.dp.toPx()),
+            cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
+        )
+        drawRoundRect(
+            color = if (active) accent.copy(alpha = 0.55f) else barStroke,
+            topLeft = Offset(barX + barW - winW - 8.dp.toPx(), winY - 10.dp.toPx()),
+            size = Size(winW, winH + 6.dp.toPx()),
+            cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
+            style = Stroke(width = 1.dp.toPx()),
+        )
+
+        // Dock bar container
+        drawRoundRect(
+            color = barBg,
+            topLeft = Offset(barX, barY),
+            size = Size(barW, barH),
+            cornerRadius = barRadius,
+        )
+        drawRoundRect(
+            color = barStroke,
+            topLeft = Offset(barX, barY),
+            size = Size(barW, barH),
+            cornerRadius = barRadius,
+            style = Stroke(width = 1.dp.toPx()),
+        )
+
+        val cy = barY + barH / 2f
+        // App drawer button on left
+        drawCircle(color = accent, radius = 6.dp.toPx(), center = Offset(barX + 14.dp.toPx(), cy))
+
+        // App icons + running dots
+        val iconSize = 13.dp.toPx()
+        val startX = barX + 29.dp.toPx()
+        val step = 19.dp.toPx()
+        repeat(4) { i ->
+            val ix = startX + i * step
+            val iconColor = when (i) {
+                0 -> accent.copy(alpha = if (active) 0.8f else 0.25f)
+                2 -> runningDot.copy(alpha = if (active) 0.85f else 0.25f)
+                else -> slot
+            }
+            drawRoundRect(
+                color = iconColor,
+                topLeft = Offset(ix, cy - iconSize / 2f - 1.dp.toPx()),
+                size = Size(iconSize, iconSize),
+                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+            )
+            if (i == 0 || i == 2) {
+                drawCircle(
+                    color = if (i == 0) accent else runningDot,
+                    radius = 1.8.dp.toPx(),
+                    center = Offset(ix + iconSize / 2f, barY + barH - 4.5.dp.toPx()),
+                )
+            }
+        }
+
+        // System tray pill on right
+        val trayW = 24.dp.toPx()
+        val trayH = 12.dp.toPx()
+        drawRoundRect(
+            color = tray,
+            topLeft = Offset(barX + barW - trayW - 8.dp.toPx(), cy - trayH / 2f),
+            size = Size(trayW, trayH),
+            cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+        )
     }
 }
 

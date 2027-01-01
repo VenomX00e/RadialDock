@@ -344,4 +344,17 @@
     <string name="tab_dock">Dock</string>
     <string name="tab_radial">Radial</string>
     <string name="radial_setup_accessibility_body">Enables RadialDock\'s shared service so Radial runs without a second notification</string>
+    <string name="dock_hero_on">Dock is on</string>
+    <string name="dock_hero_off">Dock is off</string>
+    <string name="dock_hero_paused">RadialDock is paused</string>
+    <string name="dock_hero_setup">Setup required</string>
+    <string name="dock_hero_on_hint">Toggle the bottom dock or tap card for permissions.</string>
+    <string name="dock_hero_off_hint">Dock is hidden. Bubble and side bar work independently.</string>
+    <string name="dock_hero_paused_hint">Paused from Quick Settings. Toggle Dock or tile to resume.</string>
+    <string name="dock_hero_setup_hint">Tap to grant overlay or accessibility permissions.</string>
+    <string name="dock_hero_toggle">Dock</string>
+    <string name="dock_hero_permissions">Permissions</string>
+    <string name="qs_tile_active">Active</string>
+    <string name="qs_tile_paused">Paused</string>
+    <string name="qs_tile_setup">Setup required</string>
 </resources>

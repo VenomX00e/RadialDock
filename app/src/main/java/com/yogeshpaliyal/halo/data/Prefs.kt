@@ -55,6 +55,8 @@ object Prefs {
     const val KEY_SNOOZED_UNTIL = "radial_snoozed_until"
 
     // Independent trigger toggles
+    const val KEY_DOCK_ENABLED = "dock_enabled"
+    const val KEY_SERVICE_ACTIVE = "radialdock_service_active"
     const val KEY_BUBBLE_ENABLED = "radial_bubble_enabled"
     const val KEY_SIDEBAR_ENABLED = "radial_sidebar_enabled"
 
@@ -366,6 +368,12 @@ object Prefs {
     fun clearSnooze(context: Context) = sp(context).edit { remove(KEY_SNOOZED_UNTIL) }
 
     // --- Independent trigger toggles ---
+    fun dockEnabled(context: Context): Boolean = sp(context).getBoolean(KEY_DOCK_ENABLED, true)
+    fun setDockEnabled(context: Context, on: Boolean) = sp(context).edit { putBoolean(KEY_DOCK_ENABLED, on) }
+
+    fun serviceActive(context: Context): Boolean = sp(context).getBoolean(KEY_SERVICE_ACTIVE, true)
+    fun setServiceActive(context: Context, active: Boolean) = sp(context).edit { putBoolean(KEY_SERVICE_ACTIVE, active) }
+
     fun bubbleEnabled(context: Context): Boolean = sp(context).getBoolean(KEY_BUBBLE_ENABLED, true)
     fun setBubbleEnabled(context: Context, on: Boolean) = sp(context).edit { putBoolean(KEY_BUBBLE_ENABLED, on) }
 

@@ -10,7 +10,6 @@ import android.util.Log
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
-import android.view.animation.AnimationUtils
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -19,6 +18,9 @@ import android.widget.Toast
 import android.widget.ViewSwitcher
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
@@ -28,11 +30,14 @@ import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceManager
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.yogeshpaliyal.halo.data.Prefs
+import com.yogeshpaliyal.halo.ui.DockHeroCard
 import cu.axel.smartdock.R
 import cu.axel.smartdock.dialogs.DockLayoutDialog
 import cu.axel.smartdock.dialogs.DonateDialog
 import cu.axel.smartdock.dialogs.NotificationPermissionDialog
 import cu.axel.smartdock.fragments.PreferencesFragment
+import cu.axel.smartdock.fragments.RadialTheme
 import cu.axel.smartdock.services.NotificationService
 import cu.axel.smartdock.utils.ColorUtils
 import cu.axel.smartdock.utils.DeviceUtils
@@ -51,11 +56,15 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
     private lateinit var recentAppsBtn: MaterialButton
     private lateinit var secureBtn: MaterialButton
     private lateinit var shizukuBtn: MaterialButton
-    private lateinit var statusCard: LinearLayout
-    private lateinit var statusIcon: ImageView
-    private lateinit var statusTitle: TextView
-    private lateinit var statusSummary: TextView
-    private lateinit var statusChevron: ImageView
+    private lateinit var dockHeroBanner: ComposeView
+    private val dockEnabledState = mutableStateOf(true)
+    private val serviceActiveState = mutableStateOf(true)
+    private val dockReadyState = mutableStateOf(false)
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == Prefs.KEY_DOCK_ENABLED || key == Prefs.KEY_SERVICE_ACTIVE) {
+            runOnUiThread { updateStatusCard() }
+        }
+    }
     private lateinit var topTabs: android.widget.FrameLayout
     private lateinit var tabIndicator: View
     private lateinit var tabBtnDock: LinearLayout
@@ -73,6 +82,7 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
         sharedPreferences = PreferenceManager.getDefaultSharedPreferences(this)
+        sharedPreferences.registerOnSharedPreferenceChangeListener(prefListener)
         topTabs = findViewById(R.id.top_tabs)
         tabIndicator = findViewById(R.id.tab_indicator)
         tabBtnDock = findViewById(R.id.tab_btn_dock)
@@ -81,14 +91,28 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
         tabIconRadial = findViewById(R.id.tab_icon_radial)
         tabLabelDock = findViewById(R.id.tab_label_dock)
         tabLabelRadial = findViewById(R.id.tab_label_radial)
-        statusCard = findViewById(R.id.dock_status_card)
-        statusIcon = findViewById(R.id.dock_status_icon)
-        statusTitle = findViewById(R.id.dock_status_title)
-        statusSummary = findViewById(R.id.dock_status_summary)
-        statusChevron = findViewById(R.id.dock_status_chevron)
-        statusCard.setOnClickListener {
-            it.startAnimation(AnimationUtils.loadAnimation(this, R.anim.bounce))
-            showPermissionsDialog()
+        dockHeroBanner = findViewById(R.id.dock_hero_banner)
+        dockHeroBanner.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        dockHeroBanner.setContent {
+            RadialTheme {
+                DockHeroCard(
+                    dockEnabled = dockEnabledState.value,
+                    serviceActive = serviceActiveState.value,
+                    ready = dockReadyState.value,
+                    onToggleDock = { on ->
+                        if (!dockReadyState.value) {
+                            showPermissionsDialog()
+                        } else {
+                            if (on && !Prefs.serviceActive(this)) {
+                                Prefs.setServiceActive(this, true)
+                            }
+                            Prefs.setDockEnabled(this, on)
+                            updateStatusCard()
+                        }
+                    },
+                    onOpenPermissions = { showPermissionsDialog() },
+                )
+            }
         }
         selectedTab = savedInstanceState?.getInt(STATE_TAB)
             ?: intent?.getIntExtra(EXTRA_OPEN_TAB, TAB_DOCK)
@@ -248,7 +272,7 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
     private fun updateChrome() {
         val isRoot = supportFragmentManager.backStackEntryCount == 0
         topTabs.visibility = if (isRoot) View.VISIBLE else View.GONE
-        statusCard.visibility = if (isRoot && selectedTab == TAB_DOCK) View.VISIBLE else View.GONE
+        dockHeroBanner.visibility = if (isRoot && selectedTab == TAB_DOCK) View.VISIBLE else View.GONE
         supportActionBar?.setDisplayHomeAsUpEnabled(!isRoot)
         if (isRoot) supportActionBar?.title = getString(R.string.app_name)
     }
@@ -283,38 +307,10 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
     }
 
     private fun updateStatusCard() {
-        val active = DeviceUtils.canDrawOverOtherApps(this) &&
+        dockReadyState.value = DeviceUtils.canDrawOverOtherApps(this) &&
             DeviceUtils.isAccessibilityServiceEnabled(this)
-        val bgColor = ContextCompat.getColor(
-            this,
-            if (active) R.color.ubk_status_running_bg else R.color.ubk_status_stopped_bg
-        )
-        val accentColor = ContextCompat.getColor(
-            this,
-            if (active) R.color.ubk_status_running_accent else R.color.ubk_status_stopped_accent
-        )
-        val titleColor = ContextCompat.getColor(
-            this,
-            if (active) R.color.ubk_status_running_title else R.color.ubk_status_stopped_title
-        )
-        val summaryColor = ContextCompat.getColor(
-            this,
-            if (active) R.color.ubk_status_running_summary else R.color.ubk_status_stopped_summary
-        )
-        val cardBg = statusCard.background?.mutate()
-        if (cardBg is android.graphics.drawable.RippleDrawable) {
-            val contentLayer = cardBg.getDrawable(1)
-            if (contentLayer is android.graphics.drawable.GradientDrawable) {
-                contentLayer.setColor(bgColor)
-                contentLayer.setStroke(resources.displayMetrics.density.toInt().coerceAtLeast(1), accentColor)
-            }
-        }
-        ImageViewCompat.setImageTintList(statusIcon, ColorStateList.valueOf(accentColor))
-        ImageViewCompat.setImageTintList(statusChevron, ColorStateList.valueOf(accentColor))
-        statusTitle.setTextColor(titleColor)
-        statusSummary.setTextColor(summaryColor)
-        statusTitle.setText(if (active) R.string.status_running_title else R.string.status_stopped_title)
-        statusSummary.setText(if (active) R.string.status_running_summary else R.string.status_stopped_summary)
+        dockEnabledState.value = Prefs.dockEnabled(this)
+        serviceActiveState.value = Prefs.serviceActive(this)
     }
 
     override fun onResume() {
@@ -323,6 +319,13 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
         if (::permissionsDialog.isInitialized && permissionsDialog.isShowing) {
             updatePermissionsStatus()
         }
+    }
+
+    override fun onDestroy() {
+        if (::sharedPreferences.isInitialized) {
+            sharedPreferences.unregisterOnSharedPreferenceChangeListener(prefListener)
+        }
+        super.onDestroy()
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {

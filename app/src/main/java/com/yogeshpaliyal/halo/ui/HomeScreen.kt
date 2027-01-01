@@ -227,8 +227,9 @@ fun HomeScreen() {
 
     fun syncHostAfterToggle(bubbleOn: Boolean, sidebarOn: Boolean) {
         if (bubbleOn || sidebarOn) {
-            if (canOverlay && hasAccessibility && !running) {
-                RadialHost.start(context, wake = true)
+            if (canOverlay && hasAccessibility) {
+                if (!Prefs.serviceActive(context)) Prefs.setServiceActive(context, true)
+                if (!running) RadialHost.start(context, wake = true)
             }
         } else if (running) {
             RadialHost.stop(context)
