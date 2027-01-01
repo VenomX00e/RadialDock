@@ -114,22 +114,24 @@ fun SidebarSettings(
         }
 
         // Live edge preview showing offset %, thickness, height, and 200 dp safe zone
-        SidebarEdgePreviewCard(
-            onRight = onRight,
-            bothEdges = bothEdges,
-            offsetPct = offsetPct,
-            thicknessDp = thicknessDp,
-            heightDp = heightDp,
-            grabPaddingDp = grabPaddingDp,
-            opacity = opacity,
-            cornerStyle = cornerStyle,
-            colorMode = colorMode,
-            bubblePalette = bubblePalette,
-            overSafeLimit = overSafeLimit,
-        )
+        MutedWhenDisabled(enabled = enabled) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SidebarEdgePreviewCard(
+                    onRight = onRight,
+                    bothEdges = bothEdges,
+                    offsetPct = offsetPct,
+                    thicknessDp = thicknessDp,
+                    heightDp = heightDp,
+                    grabPaddingDp = grabPaddingDp,
+                    opacity = opacity,
+                    cornerStyle = cornerStyle,
+                    colorMode = colorMode,
+                    bubblePalette = bubblePalette,
+                    overSafeLimit = overSafeLimit,
+                )
 
-        // EDGE & POSITION (matches user's reference image)
-        SettingsGroup(stringResource(R.string.sidebar_group_edge)) {
+                // EDGE & POSITION (matches user's reference image)
+                SettingsGroup(stringResource(R.string.sidebar_group_edge)) {
             Column(Modifier.padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = 10.dp)) {
                 Text(
                     stringResource(R.string.sidebar_edge_title),
@@ -313,6 +315,8 @@ fun SidebarSettings(
                 tone = BadgeTone.GRAY,
                 onClick = onChooseHiddenApps,
             )
+        }
+            }
         }
     }
 }

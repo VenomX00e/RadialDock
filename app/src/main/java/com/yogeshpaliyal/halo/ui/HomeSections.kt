@@ -1,5 +1,6 @@
 package com.yogeshpaliyal.halo.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,11 +17,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +39,9 @@ import cu.axel.smartdock.R
 
 /** Pages behind the settings list on the Radial tab. */
 enum class Page { HOME, APPEARANCE }
+
+/** Sub-tabs inside the Radial tab separating Bubble and Side bar settings. */
+enum class TriggerTab { BUBBLE, SIDEBAR }
 
 /** Styled as a standard Smart Dock bordered card so it matches every other row in the app. */
 @Composable
@@ -92,5 +101,96 @@ fun Section(title: String, content: @Composable () -> Unit) {
             modifier = Modifier.padding(start = 6.dp, top = 10.dp),
         )
         content()
+    }
+}
+
+/** Segmented `Bubble | Side bar` tab switcher inside the Radial tab. */
+@Composable
+fun TriggerTabBar(
+    selected: TriggerTab,
+    bubbleEnabled: Boolean,
+    sidebarEnabled: Boolean,
+    onSelect: (TriggerTab) -> Unit,
+) {
+    val surface = colorResource(R.color.ubk_surface)
+    val stroke = colorResource(R.color.ubk_card_stroke)
+    val activeBg = colorResource(R.color.ubk_icon_purple_bg)
+    val activeFg = colorResource(R.color.ubk_icon_purple_fg)
+    val inactiveFg = MaterialTheme.colorScheme.onSurfaceVariant
+    val dotOn = colorResource(R.color.ubk_status_running_accent)
+
+    Surface(
+        color = surface,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(DockStyle.CardStrokeWidth, stroke),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            TriggerTab.entries.forEach { tab ->
+                val isSelected = tab == selected
+                val isOn = if (tab == TriggerTab.BUBBLE) bubbleEnabled else sidebarEnabled
+                val labelRes = if (tab == TriggerTab.BUBBLE) R.string.bubble else R.string.sidebar_title
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isSelected) activeBg else Color.Transparent)
+                        .clickable { onSelect(tab) }
+                        .padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(7.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (isOn) dotOn else inactiveFg.copy(alpha = 0.35f)),
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        stringResource(labelRes),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (isSelected) activeFg else inactiveFg,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Visually mutes and blocks all pointer interactions inside [content] when [enabled] is false.
+ * Keeps layouts stable with zero jump when toggling a trigger on or off.
+ */
+@Composable
+fun MutedWhenDisabled(
+    enabled: Boolean,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = Modifier.graphicsLayer {
+            alpha = if (enabled) 1f else 0.4f
+        },
+    ) {
+        content()
+        if (!enabled) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent(PointerEventPass.Initial)
+                                    .changes
+                                    .forEach { it.consume() }
+                            }
+                        }
+                    },
+            )
+        }
     }
 }

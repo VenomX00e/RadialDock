@@ -245,6 +245,8 @@ fun HomeScreen() {
     var sidebarHideInApps by remember { mutableStateOf(Prefs.sidebarHideInApps(context)) }
     var showSidebarHideAppsPicker by remember { mutableStateOf(false) }
 
+    var triggerTab by rememberSaveable { mutableStateOf(TriggerTab.BUBBLE) }
+
     // Shared Radial launch mode (Bubble + Side bar, separate from Dock)
     var defaultLaunchMode by remember { mutableStateOf(Prefs.defaultLaunchMode(context)) }
     var floatingStyle by remember { mutableStateOf(Prefs.floatingStyle(context)) }
@@ -501,46 +503,89 @@ fun HomeScreen() {
                                 StyleTeaserCard(bubbleCharacter, bubblePalette, accessory) { page = Page.APPEARANCE }
                             }
                             item {
-                                Section(stringResource(R.string.gestures)) {
-                                    GesturesCard(
-                                        tapAction = tapAction,
-                                        holdDelay = holdDelay,
-                                        haptics = haptics,
-                                        onTapAction = {
-                                            tapAction = it
-                                            Prefs.setTapAction(context, it)
-                                            if (it == TapAction.OPEN_APP && tapAppKey == null) appPickerFor = TAP
-                                        },
-                                        doubleTapAction = doubleTapAction,
-                                        onDoubleTapAction = {
-                                            doubleTapAction = it
-                                            Prefs.setDoubleTapAction(context, it)
-                                            if (it == TapAction.OPEN_APP && doubleTapAppKey == null) appPickerFor = DOUBLE_TAP
-                                        },
-                                        tapApp = tapAppEntry,
-                                        doubleTapApp = doubleTapAppEntry,
-                                        onChooseTapApp = { appPickerFor = TAP },
-                                        onChooseDoubleTapApp = { appPickerFor = DOUBLE_TAP },
-                                        onHoldDelay = { holdDelay = it; Prefs.setHoldDelay(context, it) },
-                                        onHaptics = { haptics = it; Prefs.setHaptics(context, it) },
-                                        brightnessSlider = brightnessSlider,
-                                        onBrightnessSlider = { brightnessSlider = it; Prefs.setBrightnessSlider(context, it) },
-                                        volumeSlider = volumeSlider,
-                                        onVolumeSlider = { volumeSlider = it; Prefs.setVolumeSlider(context, it) },
-                                        volumeOnTop = volumeOnTop,
-                                        onVolumeOnTop = { volumeOnTop = it; Prefs.setVolumeOnTop(context, it) },
-                                    )
-                                }
+                                TriggerTabBar(
+                                    selected = triggerTab,
+                                    bubbleEnabled = bubbleEnabled,
+                                    sidebarEnabled = sidebarEnabled,
+                                    onSelect = { triggerTab = it },
+                                )
                             }
-                            item { Section(stringResource(R.string.bubble)) { bubbleCard(BubbleSection.BASICS) } }
-                            item {
-                                Section(stringResource(R.string.sidebar_title)) {
+                            if (triggerTab == TriggerTab.BUBBLE) {
+                                item {
+                                    DockCard {
+                                        SwitchRow(
+                                            icon = SettingIcons.DotMedium,
+                                            title = stringResource(R.string.bubble_enabled_title),
+                                            body = stringResource(R.string.bubble_enabled_body),
+                                            checked = bubbleEnabled,
+                                            onChange = { on ->
+                                                when {
+                                                    !canOverlay -> context.startActivity(DeviceUtils.overlaySettingsIntent(context))
+                                                    !hasAccessibility -> context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                                                    else -> {
+                                                        bubbleEnabled = on
+                                                        Prefs.setBubbleEnabled(context, on)
+                                                        syncHostAfterToggle(bubbleOn = on, sidebarOn = sidebarEnabled)
+                                                    }
+                                                }
+                                            },
+                                            tone = BadgeTone.PURPLE,
+                                        )
+                                    }
+                                }
+                                item {
+                                    MutedWhenDisabled(enabled = bubbleEnabled) {
+                                        Section(stringResource(R.string.gestures)) {
+                                            GesturesCard(
+                                                tapAction = tapAction,
+                                                holdDelay = holdDelay,
+                                                haptics = haptics,
+                                                onTapAction = {
+                                                    tapAction = it
+                                                    Prefs.setTapAction(context, it)
+                                                    if (it == TapAction.OPEN_APP && tapAppKey == null) appPickerFor = TAP
+                                                },
+                                                doubleTapAction = doubleTapAction,
+                                                onDoubleTapAction = {
+                                                    doubleTapAction = it
+                                                    Prefs.setDoubleTapAction(context, it)
+                                                    if (it == TapAction.OPEN_APP && doubleTapAppKey == null) appPickerFor = DOUBLE_TAP
+                                                },
+                                                tapApp = tapAppEntry,
+                                                doubleTapApp = doubleTapAppEntry,
+                                                onChooseTapApp = { appPickerFor = TAP },
+                                                onChooseDoubleTapApp = { appPickerFor = DOUBLE_TAP },
+                                                onHoldDelay = { holdDelay = it; Prefs.setHoldDelay(context, it) },
+                                                onHaptics = { haptics = it; Prefs.setHaptics(context, it) },
+                                                brightnessSlider = brightnessSlider,
+                                                onBrightnessSlider = { brightnessSlider = it; Prefs.setBrightnessSlider(context, it) },
+                                                volumeSlider = volumeSlider,
+                                                onVolumeSlider = { volumeSlider = it; Prefs.setVolumeSlider(context, it) },
+                                                volumeOnTop = volumeOnTop,
+                                                onVolumeOnTop = { volumeOnTop = it; Prefs.setVolumeOnTop(context, it) },
+                                            )
+                                        }
+                                    }
+                                }
+                                item {
+                                    MutedWhenDisabled(enabled = bubbleEnabled) {
+                                        Section(stringResource(R.string.bubble)) { bubbleCard(BubbleSection.BASICS) }
+                                    }
+                                }
+                            } else {
+                                item {
                                     SidebarSettings(
                                         enabled = sidebarEnabled,
                                         onEnabled = { on ->
-                                            sidebarEnabled = on
-                                            Prefs.setSidebarEnabled(context, on)
-                                            syncHostAfterToggle(bubbleOn = bubbleEnabled, sidebarOn = on)
+                                            when {
+                                                !canOverlay -> context.startActivity(DeviceUtils.overlaySettingsIntent(context))
+                                                !hasAccessibility -> context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                                                else -> {
+                                                    sidebarEnabled = on
+                                                    Prefs.setSidebarEnabled(context, on)
+                                                    syncHostAfterToggle(bubbleOn = bubbleEnabled, sidebarOn = on)
+                                                }
+                                            }
                                         },
                                         onRight = sidebarOnRight,
                                         onEdge = { sidebarOnRight = it; Prefs.setSidebarOnRight(context, it) },
@@ -624,7 +669,11 @@ fun HomeScreen() {
                         }
 
                         Page.APPEARANCE -> {
-                            item { Section(stringResource(R.string.bubble)) { bubbleCard(BubbleSection.APPEARANCE) } }
+                            item {
+                                MutedWhenDisabled(enabled = bubbleEnabled) {
+                                    Section(stringResource(R.string.bubble)) { bubbleCard(BubbleSection.APPEARANCE) }
+                                }
+                            }
                             item {
                                 androidx.compose.runtime.DisposableEffect(Unit) {
                                     onDispose { RadialHost.endPreview(immediate = true) }
