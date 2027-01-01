@@ -182,11 +182,20 @@ fun MutedWhenDisabled(
                 modifier = Modifier
                     .matchParentSize()
                     .pointerInput(Unit) {
+                        val slop = viewConfiguration.touchSlop
                         awaitPointerEventScope {
                             while (true) {
-                                awaitPointerEvent(PointerEventPass.Initial)
-                                    .changes
-                                    .forEach { it.consume() }
+                                val event = awaitPointerEvent(PointerEventPass.Main)
+                                val changes = event.changes
+                                val isVerticalScroll = changes.any { c ->
+                                    val delta = c.position - c.previousPosition
+                                    kotlin.math.abs(delta.y) > slop * 0.5f &&
+                                        kotlin.math.abs(delta.y) > kotlin.math.abs(delta.x)
+                                }
+                                if (!isVerticalScroll) {
+                                    // Swallow taps, holds, and horizontal slider drags while letting vertical scrolling pass to LazyColumn.
+                                    changes.forEach { it.consume() }
+                                }
                             }
                         }
                     },
