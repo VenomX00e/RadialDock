@@ -123,4 +123,10 @@
     <string name="ring_picker_title">Ring %1$d apps</string>
     <string name="ring_full_toast">Ring %1$d is full. Pick another ring or remove an app first.</string>
     <string name="dial_size_slider_body">Scale rings, icons, and sliders together. Auto-fits to stay on screen.</string>
+
+    <!-- All apps quick action & drawer -->
+    <string name="action_all_apps">All apps</string>
+    <string name="all_apps_search_hint">Search apps…</string>
+    <string name="all_apps_empty">No matching apps</string>
+    <string name="all_apps_hold_hint">Hold 2s to open</string>
 </resources>

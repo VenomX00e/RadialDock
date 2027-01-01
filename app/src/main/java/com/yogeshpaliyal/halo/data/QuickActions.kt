@@ -23,6 +23,7 @@ enum class QuickAction(val key: String, @StringRes val labelRes: Int) {
     VOLUME("action:volume", R.string.action_volume),
     PLAY_PAUSE("action:play_pause", R.string.action_play_pause),
     SAVE_LAYOUT("action:save_layout", R.string.action_save_layout),
+    ALL_APPS("action:all_apps", R.string.action_all_apps),
     ;
 
     companion object {
@@ -45,6 +46,7 @@ object QuickActions {
         QuickAction.VOLUME -> R.drawable.ic_action_volume
         QuickAction.PLAY_PAUSE -> R.drawable.ic_action_play_pause
         QuickAction.SAVE_LAYOUT -> R.drawable.ic_action_save_layout
+        QuickAction.ALL_APPS -> R.drawable.ic_action_all_apps
     }
 
     fun isAvailable(context: Context, action: QuickAction): Boolean =
@@ -72,6 +74,7 @@ object QuickActions {
             }, 220L)
             true
         }
+        QuickAction.ALL_APPS -> false // Only opens via 2-second hover on the Radial dial.
     }
 
     private fun audio(context: Context) = context.getSystemService(AudioManager::class.java)

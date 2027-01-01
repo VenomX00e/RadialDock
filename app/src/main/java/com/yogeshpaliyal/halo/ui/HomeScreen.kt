@@ -623,6 +623,9 @@ fun HomeScreen() {
                         Page.APPEARANCE -> {
                             item { Section(stringResource(R.string.bubble)) { bubbleCard(BubbleSection.APPEARANCE) } }
                             item {
+                                androidx.compose.runtime.DisposableEffect(Unit) {
+                                    onDispose { RadialHost.endPreview(immediate = true) }
+                                }
                                 Section(stringResource(R.string.dial_title)) {
                                     DialThemeCard(
                                         theme = dialTheme,
@@ -633,7 +636,12 @@ fun HomeScreen() {
                                         themedIcons = themedIcons,
                                         onThemedIcons = { themedIcons = it; Prefs.setThemedIcons(context, it) },
                                         dialScale = dialScale,
-                                        onDialScale = { dialScale = it; Prefs.setDialScale(context, it) },
+                                        onDialScale = {
+                                            dialScale = it
+                                            Prefs.setDialScale(context, it)
+                                            RadialHost.previewScale(it)
+                                        },
+                                        onDialScaleFinished = { RadialHost.endPreview() },
                                     )
                                 }
                             }

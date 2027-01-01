@@ -19,6 +19,7 @@ import android.view.animation.AccelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import com.yogeshpaliyal.halo.data.AppEntry
 import com.yogeshpaliyal.halo.data.Prefs
+import com.yogeshpaliyal.halo.data.QuickAction
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
@@ -55,7 +56,7 @@ import kotlin.math.sin
 class RadialMenuView(
     context: Context,
     private val anchorScreenX: Float,
-    private val anchorScreenY: Float,
+    private var anchorScreenY: Float,
     private val onRightEdge: Boolean,
     ringItems: List<List<AppEntry>>,
     /** Keys of apps that have notifications waiting; each gets a small dot. */
@@ -71,7 +72,7 @@ class RadialMenuView(
      * Size of the rings, icons and sliders, 1 = standard. Adjustable in Settings and
      * clamped automatically when the dial would exceed the screen.
      */
-    private val scale: Float = 1f,
+    private var scale: Float = 1f,
 ) : View(context) {
 
     /** [angles] is set for an open folder: its apps sit on a short arc instead of evenly spread. */
@@ -83,7 +84,7 @@ class RadialMenuView(
     /** Unscaled: text, the snooze button and on-screen margins. */
     private fun px(v: Float) = v * density
 
-    private val iconSize = dp(ICON_DP)
+    private var iconSize = dp(ICON_DP)
     private val deadZone = px(52f)
     private val span = SPAN_DEG
     /** Direction the half-rings open towards: left when docked right, right when docked left. */
@@ -97,27 +98,32 @@ class RadialMenuView(
     }
 
     private val nonEmptyRings = ringItems.filter { it.isNotEmpty() }
-    private val baseRings: List<Ring> = if (nonEmptyRings.size == 1) {
+
+    private fun buildBaseRings(): List<Ring> = if (nonEmptyRings.size == 1) {
         val only = nonEmptyRings.first()
         val r = if (only.any { it.isFolder }) dp(INNER_DP) else dp(soloRingDp(only.size))
         listOf(Ring(only, r))
     } else {
         nonEmptyRings.mapIndexed { i, items -> Ring(items, dp(INNER_DP + i * RING_STEP_DP)) }
     }
+
+    private var baseRings: List<Ring> = buildBaseRings()
     private var rings: List<Ring> = baseRings
 
-    private val maxBaseRadius = baseRings.lastOrNull()?.radius ?: 0f
+    private var maxBaseRadius = baseRings.lastOrNull()?.radius ?: 0f
 
-    /** Furthest ring the menu can show, open folders included; keeps its position fixed. */
-    private val extent = run {
-        var maxR = maxBaseRadius
-        baseRings.forEachIndexed { i, ring ->
+    private fun computeExtent(list: List<Ring>): Float {
+        var maxR = list.lastOrNull()?.radius ?: 0f
+        list.forEachIndexed { i, ring ->
             if (ring.items.any { it.isFolder && it.children.isNotEmpty() }) {
                 maxR = maxOf(maxR, dp(INNER_DP + (i + 1) * RING_STEP_DP))
             }
         }
-        maxR
+        return maxR
     }
+
+    /** Furthest ring the menu can show, open folders included; keeps its position fixed. */
+    private var extent = computeExtent(baseRings)
 
     // --- brightness and volume sliders ---------------------------------------------------
 
@@ -132,11 +138,11 @@ class RadialMenuView(
         if (showVolume) add(Slider.VOLUME)
     }
 
-    private val sliderTrack = dp(SLIDER_TRACK_DP)
+    private var sliderTrack = dp(SLIDER_TRACK_DP)
     /** Sliders' radius with room for an open folder's apps; also used to keep the menu on screen. */
-    private val sliderRadiusMax = (if (extent > 0f) extent else dp(INNER_DP)) + dp(SLIDER_GAP_DP)
+    private var sliderRadiusMax = (if (extent > 0f) extent else dp(INNER_DP)) + dp(SLIDER_GAP_DP)
     /** Sliders' radius at rest (outside the outermost visible ring). */
-    private val sliderRadiusRest = (if (maxBaseRadius > 0f) maxBaseRadius else dp(INNER_DP)) + dp(SLIDER_GAP_DP)
+    private var sliderRadiusRest = (if (maxBaseRadius > 0f) maxBaseRadius else dp(INNER_DP)) + dp(SLIDER_GAP_DP)
     /** Where the sliders are now: they glide out of the way while a folder's apps fan out. */
     private val sliderRadius: Float
         get() = if (openFolder == null) sliderRadiusRest
@@ -165,6 +171,9 @@ class RadialMenuView(
      */
     var onVolumeBlocked: ((Int) -> Unit)? = null
 
+    /** Called once the user hovers on [QuickAction.ALL_APPS] for 2 seconds. */
+    var onAllAppsOpen: (() -> Unit)? = null
+
     private fun applyVolume(index: Int) {
         if (SystemControls.setVolumeIndex(context, index)) return
         onVolumeBlocked?.invoke(index)
@@ -177,6 +186,13 @@ class RadialMenuView(
     private var folderProgress = 1f
     private var folderAnim: ValueAnimator? = null
     private val openFolderLater = Runnable { if (selRing >= 0 && selSlot >= 0) openFolderAt(selRing, selSlot) }
+
+    /** 2-second dwell state for the All apps quick action. */
+    private var allAppsRing = -1
+    private var allAppsSlot = -1
+    private var allAppsProgress = 0f
+    private var allAppsTriggered = false
+    private var allAppsAnim: ValueAnimator? = null
 
     /** Currently highlighted app, or null if the finger is in the cancel zone. */
     var selected: AppEntry? = null
@@ -236,7 +252,7 @@ class RadialMenuView(
     private val mutedIcon = context.getDrawable(R.drawable.ic_slider_volume_off)!!.mutate()
     /** Finger on the mute button at the start (bottom tip) of the volume slider. */
     private var muteHover = false
-    private val sliderIconSize = dp(18f)
+    private var sliderIconSize = dp(18f)
     private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.pill }
     private val thumbRim = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.band }
     private val thumbText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -273,10 +289,40 @@ class RadialMenuView(
         }
     }
 
+    /** Shows the dial immediately without opening animation (used for live size preview). */
+    fun showInstant() {
+        anim?.cancel()
+        progress = 1f
+        invalidate()
+    }
+
+    /** Updates dial scale and vertical anchor in place during live size slider dragging. */
+    fun setScale(newScale: Float, newCenterY: Float = anchorScreenY) {
+        if (kotlin.math.abs(newScale - scale) < 0.001f && kotlin.math.abs(newCenterY - anchorScreenY) < 0.5f) return
+        scale = newScale
+        anchorScreenY = newCenterY
+        iconSize = dp(ICON_DP)
+        baseRings = buildBaseRings()
+        rings = baseRings
+        maxBaseRadius = baseRings.lastOrNull()?.radius ?: 0f
+        extent = computeExtent(baseRings)
+        sliderTrack = dp(SLIDER_TRACK_DP)
+        sliderRadiusMax = (if (extent > 0f) extent else dp(INNER_DP)) + dp(SLIDER_GAP_DP)
+        sliderRadiusRest = (if (maxBaseRadius > 0f) maxBaseRadius else dp(INNER_DP)) + dp(SLIDER_GAP_DP)
+        sliderIconSize = dp(18f)
+        band.strokeWidth = iconSize + dp(18f)
+        edge.strokeWidth = dp(if (theme.edgeGlow) 2f else 1.5f)
+        thumbText.textSize = dp(10f)
+        offLine.strokeWidth = dp(2f)
+        invalidate()
+    }
+
     /** Reverse of [show]: rings shrink back toward the bubble and fade, then [onEnd] runs. */
     fun dismiss(onEnd: () -> Unit) {
         onPick = null
         onSnoozePick = null
+        onAllAppsOpen = null
+        cancelAllAppsDwell()
         anim?.cancel()
         var done = false
         val finish = { if (!done) { done = true; onEnd() } }
@@ -306,6 +352,7 @@ class RadialMenuView(
             invalidate()
             if (onMute) {
                 removeCallbacks(openFolderLater)
+                cancelAllAppsDwell()
                 selRing = -1
                 selSlot = -1
                 selected = null
@@ -315,6 +362,7 @@ class RadialMenuView(
         if (onMute) return false
         trackSlider(rawX, rawY)?.let { tick ->
             removeCallbacks(openFolderLater)
+            cancelAllAppsDwell()
             selRing = -1
             selSlot = -1
             selected = null
@@ -338,6 +386,11 @@ class RadialMenuView(
             val sel = selected
             if (ring >= 0 && sel != null && sel.isFolder && openFolder?.key != sel.key) {
                 postDelayed(openFolderLater, FOLDER_DWELL_MS)
+            }
+            if (ring >= 0 && sel?.action == QuickAction.ALL_APPS) {
+                startAllAppsDwell(ring, slot)
+            } else {
+                cancelAllAppsDwell()
             }
             invalidate()
         }
@@ -559,6 +612,7 @@ class RadialMenuView(
         sliderStep = -1
         muteHover = false
         removeCallbacks(openFolderLater)
+        cancelAllAppsDwell()
         selRing = -1
         selSlot = -1
         selected = null
@@ -637,8 +691,49 @@ class RadialMenuView(
         rings = baseRings
     }
 
+    private fun startAllAppsDwell(ringIndex: Int, slot: Int) {
+        if (allAppsRing == ringIndex && allAppsSlot == slot && (allAppsAnim?.isRunning == true || allAppsTriggered)) return
+        cancelAllAppsDwell()
+        allAppsRing = ringIndex
+        allAppsSlot = slot
+        allAppsTriggered = false
+        allAppsAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = ALL_APPS_DWELL_MS
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener {
+                allAppsProgress = it.animatedValue as Float
+                invalidate()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                }
+                override fun onAnimationEnd(animation: Animator) {
+                    if (cancelled || allAppsRing != ringIndex || allAppsSlot != slot) return
+                    allAppsTriggered = true
+                    allAppsProgress = 1f
+                    if (Prefs.haptics(context)) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onAllAppsOpen?.invoke()
+                }
+            })
+            start()
+        }
+        invalidate()
+    }
+
+    private fun cancelAllAppsDwell() {
+        allAppsAnim?.cancel()
+        allAppsAnim = null
+        allAppsRing = -1
+        allAppsSlot = -1
+        allAppsProgress = 0f
+        allAppsTriggered = false
+    }
+
     override fun onDetachedFromWindow() {
         removeCallbacks(openFolderLater)
+        cancelAllAppsDwell()
         folderAnim?.cancel()
         snoozeAnim?.cancel()
         super.onDetachedFromWindow()
@@ -686,10 +781,18 @@ class RadialMenuView(
                     openFolderAt(selRing, selSlot)
                     return true
                 }
+                if (sel?.action == QuickAction.ALL_APPS) {
+                    // Only a 2-second hold opens All apps; lifting early dismisses.
+                    cancelAllAppsDwell()
+                    onPick = null
+                    pick(null)
+                    return true
+                }
                 onPick = null
                 pick(sel)
             }
             MotionEvent.ACTION_CANCEL -> {
+                cancelAllAppsDwell()
                 activeSlider = null
                 muteHover = false
                 onSnoozePick = null
@@ -885,10 +988,26 @@ class RadialMenuView(
                     canvas.drawCircle(bx, by, size * 0.15f, badgeRim)
                     canvas.drawCircle(bx, by, size * 0.11f, badgePaint)
                 }
+                if (ri == allAppsRing && si == allAppsSlot && allAppsProgress > 0f && ringFade > 0.3f) {
+                    val pr = size * 0.64f
+                    arcRect.set(x - pr, y - pr, x + pr, y + pr)
+                    sliderPaint.style = Paint.Style.STROKE
+                    sliderPaint.color = theme.pill
+                    sliderPaint.strokeWidth = dp(3.5f).coerceAtLeast(px(2.5f))
+                    sliderPaint.alpha = (ringFade * 255).toInt()
+                    canvas.drawArc(arcRect, -90f, allAppsProgress.coerceIn(0f, 1f) * 360f, false, sliderPaint)
+                }
             }
         }
 
-        selected?.let { drawLabel(canvas, it.label, selCenterX, selCenterY) }
+        selected?.let { sel ->
+            val text = if (sel.action == QuickAction.ALL_APPS) {
+                "${sel.label} · ${context.getString(R.string.all_apps_hold_hint)}"
+            } else {
+                sel.label
+            }
+            drawLabel(canvas, text, selCenterX, selCenterY)
+        }
         drawSliderLabel(canvas, cx, cy, p)
     }
 
@@ -1143,6 +1262,7 @@ class RadialMenuView(
         /** Space between neighbouring icons on a ring. */
         private const val ICON_GAP_DP = 12f
         private const val FOLDER_DWELL_MS = 280L
+        private const val ALL_APPS_DWELL_MS = 2000L
         /** Slider arcs: track thickness, and distance from the outermost ring's centre line. */
         private const val SLIDER_TRACK_DP = 30f
         private const val SLIDER_GAP_DP = 58f

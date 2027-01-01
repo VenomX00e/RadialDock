@@ -309,6 +309,7 @@ fun DialThemeCard(
     onThemedIcons: (Boolean) -> Unit,
     dialScale: Float,
     onDialScale: (Float) -> Unit,
+    onDialScaleFinished: () -> Unit = {},
 ) {
     DockCard {
         Column(Modifier.padding(vertical = 14.dp)) {
@@ -347,6 +348,7 @@ fun DialThemeCard(
             Slider(
                 value = dialScale,
                 onValueChange = onDialScale,
+                onValueChangeFinished = onDialScaleFinished,
                 valueRange = com.yogeshpaliyal.halo.data.Prefs.MIN_DIAL_SCALE..com.yogeshpaliyal.halo.data.Prefs.MAX_DIAL_SCALE,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )

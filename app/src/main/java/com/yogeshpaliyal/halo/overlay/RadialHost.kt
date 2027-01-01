@@ -26,6 +26,7 @@ import com.yogeshpaliyal.halo.data.AppEntry
 import com.yogeshpaliyal.halo.data.AppRepository
 import com.yogeshpaliyal.halo.data.Folders
 import com.yogeshpaliyal.halo.data.Prefs
+import com.yogeshpaliyal.halo.data.QuickAction
 import com.yogeshpaliyal.halo.data.Rings
 import com.yogeshpaliyal.halo.data.TapAction
 import com.yogeshpaliyal.halo.data.Workspaces
@@ -50,6 +51,11 @@ class RadialHost(private val context: Context) {
     private var menu: RadialMenuView? = null
     private var menuOwnerDock: Dock? = null
     private var menuOwnerBar: SidebarDock? = null
+    private var allAppsOverlay: AllAppsOverlay? = null
+    private var previewView: RadialMenuView? = null
+    private var previewFullHalf = 0f
+    private var previewRequestedY = 0f
+    private val endPreviewRunnable = Runnable { removePreview() }
     private var bubbleSize = 0
     private var started = false
 
@@ -89,6 +95,8 @@ class RadialHost(private val context: Context) {
         if (!started) return
         docks.forEach { it.view?.refreshStyle() }
         removeMenu(animate = false)
+        removeAllApps()
+        removePreview(animate = false)
         if (docks.isNotEmpty()) {
             docks.forEach { it.restY = null }
             docks.forEach { it.redock() }
@@ -325,8 +333,10 @@ class RadialHost(private val context: Context) {
     }
 
     private fun removeWindows() {
-        if (docks.isEmpty() && sidebars.isEmpty() && detector == null && closingMenus.isEmpty()) return
+        if (docks.isEmpty() && sidebars.isEmpty() && detector == null && closingMenus.isEmpty() && allAppsOverlay == null && previewView == null) return
         if (menu != null) removeMenu(animate = false)
+        removeAllApps()
+        removePreview(animate = false)
         closingMenus.forEach { runCatching { wm.removeView(it) } }
         closingMenus.clear()
         main.removeCallbacks(applyRunnable)
@@ -438,61 +448,9 @@ class RadialHost(private val context: Context) {
         ownerBar: SidebarDock?,
     ) {
         removeMenu(animate = false)
-        val configs = Rings.all(context)
-        val showRecentsGlobal = Prefs.showRecents(context)
-        val maxRecentsSetting = Prefs.recentCount(context)
-
-        val anySplitRing = configs.any { it.showActiveSplit }
-        val splitPanes = if (anySplitRing) DockService.captureVisibleWindows() else emptyList()
-        if (splitPanes.size >= 2) {
-            Workspaces.recordRecentSplit(context, splitPanes)
-        }
-        val currentComboId = if (splitPanes.size >= 2) Workspaces.comboId(splitPanes) else null
-        val recentSplits = if (anySplitRing) {
-            Workspaces.recentSplits(context, excludeComboId = currentComboId)
-        } else {
-            emptyList()
-        }
-        val splitExcludePkgs = HashSet<String>()
-        if (splitPanes.size >= 2) {
-            splitPanes.forEach { splitExcludePkgs += it.packageName }
-        }
-        recentSplits.forEach { split ->
-            split.workspace.panes.forEach { splitExcludePkgs += it.packageName }
-        }
-
-        val usedKeys = configs.flatMap { it.pinned }.toMutableSet()
-        var splitsPlaced = false
-        val ringItems = configs.mapIndexed { i, cfg ->
-            val maxSlots = Rings.maxSlots(i)
-            val pinned = cfg.pinned.mapNotNull { repo.entryFor(it) }
-                .filter { !it.isFolder || it.children.isNotEmpty() }
-                .take(maxSlots)
-            val items = pinned.toMutableList()
-            if (cfg.showActiveSplit && recentSplits.isNotEmpty() && !splitsPlaced && items.size < maxSlots) {
-                val space = (maxSlots - items.size).coerceAtMost(recentSplits.size)
-                recentSplits.take(space).forEach { items += repo.recentSplitEntry(it) }
-                splitsPlaced = true
-            }
-            if (cfg.fillRecents && showRecentsGlobal && items.size < maxSlots) {
-                val room = (maxSlots - items.size).coerceAtMost(maxRecentsSetting)
-                val fill = repo.recents(room, excludeKeys = usedKeys + splitExcludePkgs, forRing = true)
-                fill.forEach { usedKeys += it.key }
-                items += fill
-            }
-            items.toList()
-        }
-        val visibleRings = ringItems.filter { it.isNotEmpty() }
-        val extentRings = run {
-            var count = visibleRings.size
-            visibleRings.forEachIndexed { idx, list ->
-                if (list.any { it.isFolder && it.children.isNotEmpty() }) {
-                    count = maxOf(count, idx + 2)
-                }
-            }
-            count
-        }
-        val soloCount = visibleRings.firstOrNull()?.size ?: Prefs.MAX_RECENTS
+        removeAllApps()
+        removePreview(animate = false)
+        val (ringItems, extentRings, soloCount) = buildRingData()
 
         val showBrightness = Prefs.brightnessSlider(context)
         val showVolume = Prefs.volumeSlider(context)
@@ -564,12 +522,209 @@ class RadialHost(private val context: Context) {
             runCatching { context.startActivity(SystemControls.writeSettingsIntent(context)) }
         }
         view.onVolumeBlocked = { index -> AudioAccessActivity.hold(context, index) }
+        view.onAllAppsOpen = {
+            removeMenu(animate = false)
+            showAllApps(onRightEdge, centerY)
+        }
         if (tapMode) armTapMode(view)
         wm.addView(view, menuParams)
         menu = view
         menuOwnerDock = ownerDock
         menuOwnerBar = ownerBar
         view.show()
+    }
+
+    private fun buildRingData(): Triple<List<List<AppEntry>>, Int, Int> {
+        val configs = Rings.all(context)
+        val showRecentsGlobal = Prefs.showRecents(context)
+        val maxRecentsSetting = Prefs.recentCount(context)
+
+        val anySplitRing = configs.any { it.showActiveSplit }
+        val splitPanes = if (anySplitRing) DockService.captureVisibleWindows() else emptyList()
+        if (splitPanes.size >= 2) {
+            Workspaces.recordRecentSplit(context, splitPanes)
+        }
+        val currentComboId = if (splitPanes.size >= 2) Workspaces.comboId(splitPanes) else null
+        val recentSplits = if (anySplitRing) {
+            Workspaces.recentSplits(context, excludeComboId = currentComboId)
+        } else {
+            emptyList()
+        }
+        val splitExcludePkgs = HashSet<String>()
+        if (splitPanes.size >= 2) {
+            splitPanes.forEach { splitExcludePkgs += it.packageName }
+        }
+        recentSplits.forEach { split ->
+            split.workspace.panes.forEach { splitExcludePkgs += it.packageName }
+        }
+
+        val usedKeys = configs.flatMap { it.pinned }.toMutableSet()
+        var splitsPlaced = false
+        val ringItems = configs.mapIndexed { i, cfg ->
+            val maxSlots = Rings.maxSlots(i)
+            val pinned = cfg.pinned.mapNotNull { repo.entryFor(it) }
+                .filter { !it.isFolder || it.children.isNotEmpty() }
+                .take(maxSlots)
+            val items = pinned.toMutableList()
+            if (cfg.showActiveSplit && recentSplits.isNotEmpty() && !splitsPlaced && items.size < maxSlots) {
+                val space = (maxSlots - items.size).coerceAtMost(recentSplits.size)
+                recentSplits.take(space).forEach { items += repo.recentSplitEntry(it) }
+                splitsPlaced = true
+            }
+            if (cfg.fillRecents && showRecentsGlobal && items.size < maxSlots) {
+                val room = (maxSlots - items.size).coerceAtMost(maxRecentsSetting)
+                val fill = repo.recents(room, excludeKeys = usedKeys + splitExcludePkgs, forRing = true)
+                fill.forEach { usedKeys += it.key }
+                items += fill
+            }
+            items.toList()
+        }
+        val visibleRings = ringItems.filter { it.isNotEmpty() }
+        val extentRings = run {
+            var count = visibleRings.size
+            visibleRings.forEachIndexed { idx, list ->
+                if (list.any { it.isFolder && it.children.isNotEmpty() }) {
+                    count = maxOf(count, idx + 2)
+                }
+            }
+            count
+        }
+        val soloCount = visibleRings.firstOrNull()?.size ?: Prefs.MAX_RECENTS
+        return Triple(ringItems, extentRings, soloCount)
+    }
+
+    private fun showAllApps(onRightEdge: Boolean, centerY: Float) {
+        removeAllApps()
+        val screen = screenSize()
+        val (top, bottom) = safeInsets()
+        val lp = AllAppsOverlay.baseLayoutParams(screen.x, screen.y)
+        val overlay = AllAppsOverlay(
+            context = context,
+            allApps = repo.launchableApps(),
+            onRightEdge = onRightEdge,
+            anchorScreenY = centerY,
+            topInset = top,
+            bottomInset = bottom,
+            onPick = { app ->
+                removeAllApps()
+                launch(app)
+            },
+            onDismiss = { removeAllApps() },
+            onRequestFocus = { focusable ->
+                val view = allAppsOverlay ?: return@AllAppsOverlay
+                val p = view.layoutParams as? WindowManager.LayoutParams ?: return@AllAppsOverlay
+                p.flags = if (focusable) {
+                    p.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+                } else {
+                    p.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                }
+                runCatching { wm.updateViewLayout(view, p) }
+            },
+        )
+        runCatching { wm.addView(overlay, lp) }.onSuccess { allAppsOverlay = overlay }
+    }
+
+    private fun removeAllApps() {
+        val view = allAppsOverlay ?: return
+        allAppsOverlay = null
+        runCatching { wm.removeView(view) }
+    }
+
+    private fun updatePreviewScale(requestedScale: Float) {
+        main.removeCallbacks(endPreviewRunnable)
+        val screen = screenSize()
+        val (top, bottom) = safeInsets()
+        val existing = previewView
+        if (existing != null && existing.isAttachedToWindow) {
+            val fit = if (previewFullHalf > 0f) {
+                minOf((screen.y - top - bottom) / (2f * previewFullHalf), (screen.x - bubbleSize / 2f) / previewFullHalf)
+            } else {
+                1f
+            }
+            val scale = minOf(requestedScale, fit).coerceIn(MIN_DIAL_SCALE, Prefs.MAX_DIAL_SCALE)
+            val half = previewFullHalf * scale
+            val lo = top + half
+            val hi = screen.y - bottom - half
+            val centerY = if (lo <= hi) previewRequestedY.coerceIn(lo, hi) else (top + screen.y - bottom) / 2f
+            existing.setScale(scale, centerY)
+            return
+        }
+        removeMenu(animate = false)
+        removeAllApps()
+        val onRight = Prefs.bubbleOnRight(context)
+        val anchorX = if (onRight) screen.x.toFloat() - (bubbleSize / 2f) else (bubbleSize / 2f)
+        val requestedY = screen.y / 2f
+        val (ringItems, extentRings, soloCount) = buildRingData()
+        val showBrightness = Prefs.brightnessSlider(context)
+        val showVolume = Prefs.volumeSlider(context)
+        val fullHalf = RadialMenuView.halfExtentPx(
+            context = context,
+            ringCount = extentRings,
+            soloCount = soloCount,
+            hasSliders = showBrightness || showVolume,
+        )
+        val fit = if (fullHalf > 0f) {
+            minOf((screen.y - top - bottom) / (2f * fullHalf), (screen.x - bubbleSize / 2f) / fullHalf)
+        } else {
+            1f
+        }
+        val scale = minOf(requestedScale, fit).coerceIn(MIN_DIAL_SCALE, Prefs.MAX_DIAL_SCALE)
+        val half = fullHalf * scale
+        val lo = top + half
+        val hi = screen.y - bottom - half
+        val centerY = if (lo <= hi) requestedY.coerceIn(lo, hi) else (top + screen.y - bottom) / 2f
+
+        val view = RadialMenuView(
+            context = context,
+            anchorScreenX = anchorX,
+            anchorScreenY = centerY,
+            onRightEdge = onRight,
+            ringItems = ringItems,
+            badged = emptySet(),
+            showBrightness = showBrightness,
+            showVolume = showVolume,
+            volumeOnTop = Prefs.volumeOnTop(context),
+            bottomInset = bottom,
+            scale = scale,
+        )
+        val params = overlayParams(
+            screen.x,
+            screen.y,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+        ).apply {
+            x = 0
+            y = 0
+            setFitInsetsTypes(0)
+            setFitInsetsSides(0)
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
+        runCatching { wm.addView(view, params) }.onSuccess {
+            previewView = view
+            previewFullHalf = fullHalf
+            previewRequestedY = requestedY
+            view.showInstant()
+        }
+    }
+
+    private fun scheduleEndPreview() {
+        main.removeCallbacks(endPreviewRunnable)
+        main.postDelayed(endPreviewRunnable, 650L)
+    }
+
+    private fun removePreview(animate: Boolean = true) {
+        main.removeCallbacks(endPreviewRunnable)
+        val view = previewView ?: return
+        previewView = null
+        if (animate && view.isAttachedToWindow) {
+            closingMenus += view
+            view.dismiss {
+                if (closingMenus.remove(view)) runCatching { wm.removeView(view) }
+            }
+        } else {
+            runCatching { wm.removeView(view) }
+        }
     }
 
     private val closingMenus = mutableSetOf<RadialMenuView>()
@@ -693,6 +848,7 @@ class RadialHost(private val context: Context) {
             return
         }
         removeMenu()
+        if (target?.action == QuickAction.ALL_APPS) return
         target?.let { launch(it) }
     }
 
@@ -999,6 +1155,18 @@ class RadialHost(private val context: Context) {
             Prefs.setEnabled(context, false)
             Prefs.clearSnooze(context)
             instance?.stopInternal()
+        }
+
+        fun previewScale(scale: Float) {
+            val host = instance ?: return
+            host.main.post { host.updatePreviewScale(scale) }
+        }
+
+        fun endPreview(immediate: Boolean = false) {
+            val host = instance ?: return
+            host.main.post {
+                if (immediate) host.removePreview(animate = false) else host.scheduleEndPreview()
+            }
         }
     }
 }
