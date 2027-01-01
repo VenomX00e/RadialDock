@@ -28,6 +28,7 @@ import com.yogeshpaliyal.halo.data.Folders
 import com.yogeshpaliyal.halo.data.Prefs
 import com.yogeshpaliyal.halo.data.Rings
 import com.yogeshpaliyal.halo.data.TapAction
+import com.yogeshpaliyal.halo.data.Workspaces
 import cu.axel.smartdock.R
 import cu.axel.smartdock.services.DockService
 import cu.axel.smartdock.utils.DeviceUtils
@@ -441,21 +442,37 @@ class RadialHost(private val context: Context) {
         val showRecentsGlobal = Prefs.showRecents(context)
         val maxRecentsSetting = Prefs.recentCount(context)
 
-        val splitPanes = if (configs.any { it.showActiveSplit }) DockService.captureVisibleWindows() else emptyList()
-        val activeSplit = if (splitPanes.size >= 2) repo.activeSplitEntry(splitPanes) else null
-        val splitExcludePkgs = if (activeSplit != null) splitPanes.mapTo(HashSet()) { it.packageName } else emptySet()
+        val anySplitRing = configs.any { it.showActiveSplit }
+        val splitPanes = if (anySplitRing) DockService.captureVisibleWindows() else emptyList()
+        if (splitPanes.size >= 2) {
+            Workspaces.recordRecentSplit(context, splitPanes)
+        }
+        val currentComboId = if (splitPanes.size >= 2) Workspaces.comboId(splitPanes) else null
+        val recentSplits = if (anySplitRing) {
+            Workspaces.recentSplits(context, excludeComboId = currentComboId)
+        } else {
+            emptyList()
+        }
+        val splitExcludePkgs = HashSet<String>()
+        if (splitPanes.size >= 2) {
+            splitPanes.forEach { splitExcludePkgs += it.packageName }
+        }
+        recentSplits.forEach { split ->
+            split.workspace.panes.forEach { splitExcludePkgs += it.packageName }
+        }
 
         val usedKeys = configs.flatMap { it.pinned }.toMutableSet()
-        var splitPlaced = false
+        var splitsPlaced = false
         val ringItems = configs.mapIndexed { i, cfg ->
             val maxSlots = Rings.maxSlots(i)
             val pinned = cfg.pinned.mapNotNull { repo.entryFor(it) }
                 .filter { !it.isFolder || it.children.isNotEmpty() }
                 .take(maxSlots)
             val items = pinned.toMutableList()
-            if (cfg.showActiveSplit && activeSplit != null && !splitPlaced && items.size < maxSlots) {
-                items += activeSplit
-                splitPlaced = true
+            if (cfg.showActiveSplit && recentSplits.isNotEmpty() && !splitsPlaced && items.size < maxSlots) {
+                val space = (maxSlots - items.size).coerceAtMost(recentSplits.size)
+                recentSplits.take(space).forEach { items += repo.recentSplitEntry(it) }
+                splitsPlaced = true
             }
             if (cfg.fillRecents && showRecentsGlobal && items.size < maxSlots) {
                 val room = (maxSlots - items.size).coerceAtMost(maxRecentsSetting)

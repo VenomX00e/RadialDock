@@ -118,8 +118,8 @@
     <string name="ring_slot_recent">Recent</string>
     <string name="ring_fill_recents_title">Fill empty slots with Recents</string>
     <string name="ring_fill_recents_body">Unused slots show your most recently used apps automatically.</string>
-    <string name="ring_active_split_title">Active split-screen group</string>
-    <string name="ring_active_split_body">Show open split-screen apps as one tile and hide them from Recents while grouped.</string>
+    <string name="ring_active_split_title">Recent split-screen combos</string>
+    <string name="ring_active_split_body">Remember split-screen groups for 1 hour after last use and hide the one currently open.</string>
     <string name="ring_picker_title">Ring %1$d apps</string>
     <string name="ring_full_toast">Ring %1$d is full. Pick another ring or remove an app first.</string>
     <string name="dial_size_slider_body">Scale rings, icons, and sliders together. Auto-fits to stay on screen.</string>

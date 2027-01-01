@@ -44,6 +44,7 @@ object Prefs {
     const val KEY_FOLDERS = "radial_folders"
     const val KEY_SHORTCUTS = "radial_shortcuts"
     const val KEY_WORKSPACES = "radial_workspaces"
+    const val KEY_RECENT_SPLITS = "radial_recent_splits"
     const val KEY_RINGS = "radial_rings"
     private const val KEY_DIAL_SCALE = "radial_dial_scale"
     const val MIN_DIAL_SCALE = 0.5f
@@ -164,6 +165,10 @@ object Prefs {
     /** Saved multi-app window layouts, see [Workspaces]. */
     fun workspacesJson(context: Context): String? = sp(context).getString(KEY_WORKSPACES, null)
     fun setWorkspacesJson(context: Context, json: String) = sp(context).edit { putString(KEY_WORKSPACES, json) }
+
+    /** Auto-remembered recent split-screen combos (1-hour expiry), see [Workspaces]. */
+    fun recentSplitsJson(context: Context): String? = sp(context).getString(KEY_RECENT_SPLITS, null)
+    fun setRecentSplitsJson(context: Context, json: String) = sp(context).edit { putString(KEY_RECENT_SPLITS, json) }
 
     /** Configurable Radial rings (up to 4), see [Rings]. */
     fun ringsJson(context: Context): String? = sp(context).getString(KEY_RINGS, null)

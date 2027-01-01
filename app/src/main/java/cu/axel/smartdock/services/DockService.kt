@@ -513,7 +513,20 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         }
     }
 
+    private var lastSplitCheckMs = 0L
+
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            val now = System.currentTimeMillis()
+            if (now - lastSplitCheckMs >= 1200L) {
+                lastSplitCheckMs = now
+                val panes = captureVisibleWindows()
+                if (panes.size >= 2) {
+                    com.yogeshpaliyal.halo.data.Workspaces.recordRecentSplit(this, panes)
+                }
+            }
+        }
+
         if (!isDockAllowed() || !isPinned)
             return
 

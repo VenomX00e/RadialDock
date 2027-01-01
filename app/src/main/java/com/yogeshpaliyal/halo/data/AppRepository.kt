@@ -93,25 +93,19 @@ class AppRepository(context: Context) {
     /** Saved multi-app window layouts, oldest first. */
     fun workspaces(): List<AppEntry> = Workspaces.all(context).map(::workspaceEntry)
 
-    /** Builds a combined preview tile for the currently visible split-screen / multi-window apps. */
-    fun activeSplitEntry(panes: List<WorkspacePane>): AppEntry? {
-        if (panes.size < 2) return null
-        val ws = Workspace(
-            id = "live",
-            name = Workspaces.defaultLabel(context, panes),
-            panes = panes,
-        )
-        Workspaces.lastActiveSplit = ws
+    /** Builds a combined preview tile for a remembered recent split-screen / multi-window combo. */
+    fun recentSplitEntry(split: RecentSplit): AppEntry {
+        val ws = split.workspace
         return AppEntry(
-            key = Workspaces.ACTIVE_PREFIX + panes.joinToString("+") { it.packageName },
+            key = Workspaces.ACTIVE_PREFIX + split.id,
             packageName = "",
             label = ws.name,
             iconLoader = {
-                val icons = panes.map { pane ->
+                val icons = ws.panes.map { pane ->
                     runCatching { entryFor(pane.packageName)?.iconLoader?.invoke() }.getOrNull()
                         ?: runCatching { context.packageManager.getApplicationIcon(pane.packageName) }.getOrNull()
                 }
-                WorkspaceIcon(panes, icons)
+                WorkspaceIcon(ws.panes, icons)
             },
             component = null,
             user = null,
@@ -158,12 +152,15 @@ class AppRepository(context: Context) {
 
     private fun actionEntry(action: QuickAction): AppEntry? {
         if (!QuickActions.isAvailable(context, action)) return null
-        val icon = ContextCompat.getDrawable(context, QuickActions.iconRes(action)) ?: return null
+        val resId = QuickActions.iconRes(action)
+        if (ContextCompat.getDrawable(context, resId) == null) return null
         return AppEntry(
             key = action.key,
             packageName = "",
             label = context.getString(action.labelRes),
-            iconLoader = { icon },
+            iconLoader = {
+                requireNotNull(ContextCompat.getDrawable(context, resId)).mutate().apply { alpha = 255 }
+            },
             component = null,
             user = null,
             isWork = false,
@@ -290,7 +287,13 @@ class AppRepository(context: Context) {
         } else if (app.isWorkspace) {
             Workspaces.get(context, app.key)?.let { Workspaces.launch(context, it) } ?: false
         } else if (app.isActiveSplit) {
-            Workspaces.lastActiveSplit?.let { Workspaces.launch(context, it) } ?: false
+            val split = Workspaces.getRecentSplit(context, app.key)
+            if (split != null) {
+                Workspaces.touchRecentSplit(context, app.key)
+                Workspaces.launch(context, split.workspace)
+            } else {
+                Workspaces.lastActiveSplit?.let { Workspaces.launch(context, it) } ?: false
+            }
         } else {
             val mode = Prefs.effectiveLaunchMode(context, app.packageName)
             val options = if (mode == RadialLaunchMode.DEFAULT) {

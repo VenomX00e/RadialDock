@@ -128,8 +128,11 @@ fun rememberIcon(app: AppEntry): ImageBitmap? {
             bitmap.value = withContext(Dispatchers.Default) {
                 // Loaded again rather than app.icon, which keeps the shape it was first drawn in.
                 // One drawable can be shown in two places at once; don't render it twice in parallel.
-                val icon = app.iconLoader()
-                synchronized(icon) { icon.toBitmap(128, 128).asImageBitmap() }
+                val icon = app.iconLoader().mutate()
+                synchronized(icon) {
+                    icon.alpha = 255
+                    icon.toBitmap(128, 128).asImageBitmap()
+                }
             }.also { iconBitmaps.put(cacheKey, it) }
         }
     }

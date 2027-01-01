@@ -44,9 +44,17 @@ data class Workspace(
     val key: String get() = Workspaces.PREFIX + id
 }
 
+data class RecentSplit(
+    val id: String,
+    val workspace: Workspace,
+    val lastSeenMs: Long,
+)
+
 object Workspaces {
     const val PREFIX = "workspace:"
     const val ACTIVE_PREFIX = "active_split:"
+    const val RECENT_SPLIT_TTL_MS = 60L * 60L * 1000L // 1 hour
+    private const val MAX_RECENT_SPLITS = 5
     private const val MAX = 20
     private const val MAX_LABEL = 36
     private const val LAUNCH_STAGGER_MS = 140L
@@ -56,6 +64,107 @@ object Workspaces {
 
     fun isWorkspaceKey(key: String) = key.startsWith(PREFIX)
     fun isActiveSplitKey(key: String) = key.startsWith(ACTIVE_PREFIX)
+
+    fun comboId(panes: List<WorkspacePane>): String =
+        panes.map { it.packageName }.distinct().sorted().joinToString("+")
+
+    fun recordRecentSplit(context: Context, panes: List<WorkspacePane>) {
+        if (panes.size < 2) return
+        val now = System.currentTimeMillis()
+        val id = comboId(panes)
+        val existing = loadRecentSplitsRaw(context)
+            .filter { now - it.lastSeenMs <= RECENT_SPLIT_TTL_MS && it.id != id }
+            .toMutableList()
+        val ws = Workspace(
+            id = id,
+            name = defaultLabel(context, panes),
+            panes = panes,
+        )
+        existing.add(0, RecentSplit(id = id, workspace = ws, lastSeenMs = now))
+        writeRecentSplits(context, existing.take(MAX_RECENT_SPLITS))
+    }
+
+    fun recentSplits(context: Context, excludeComboId: String? = null): List<RecentSplit> {
+        val now = System.currentTimeMillis()
+        val raw = loadRecentSplitsRaw(context)
+        val fresh = raw.filter { now - it.lastSeenMs <= RECENT_SPLIT_TTL_MS }
+            .sortedByDescending { it.lastSeenMs }
+        if (fresh.size != raw.size) writeRecentSplits(context, fresh)
+        return if (excludeComboId == null) fresh else fresh.filterNot { it.id == excludeComboId }
+    }
+
+    fun getRecentSplit(context: Context, key: String): RecentSplit? {
+        if (!isActiveSplitKey(key)) return null
+        val id = key.removePrefix(ACTIVE_PREFIX)
+        return recentSplits(context).firstOrNull { it.id == id }
+    }
+
+    fun touchRecentSplit(context: Context, key: String) {
+        if (!isActiveSplitKey(key)) return
+        val id = key.removePrefix(ACTIVE_PREFIX)
+        val now = System.currentTimeMillis()
+        val raw = loadRecentSplitsRaw(context)
+        if (raw.none { it.id == id }) return
+        val updated = raw.map { if (it.id == id) it.copy(lastSeenMs = now) else it }
+            .filter { now - it.lastSeenMs <= RECENT_SPLIT_TTL_MS }
+            .sortedByDescending { it.lastSeenMs }
+        writeRecentSplits(context, updated)
+    }
+
+    private fun loadRecentSplitsRaw(context: Context): List<RecentSplit> {
+        val json = Prefs.recentSplitsJson(context) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(json)
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val id = o.optString("id").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val lastSeen = o.optLong("ts", 0L)
+                val panesArr = o.optJSONArray("panes") ?: return@mapNotNull null
+                val panes = (0 until panesArr.length()).mapNotNull { j ->
+                    val p = panesArr.optJSONObject(j) ?: return@mapNotNull null
+                    val pkg = p.optString("pkg").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                    WorkspacePane(
+                        packageName = pkg,
+                        left = p.optDouble("l", 0.0).toFloat().coerceIn(0f, 1f),
+                        top = p.optDouble("t", 0.0).toFloat().coerceIn(0f, 1f),
+                        right = p.optDouble("r", 1.0).toFloat().coerceIn(0f, 1f),
+                        bottom = p.optDouble("b", 1.0).toFloat().coerceIn(0f, 1f),
+                    ).takeIf { it.right - it.left > 0.05f && it.bottom - it.top > 0.05f }
+                }
+                if (panes.size < 2) null
+                else RecentSplit(
+                    id = id,
+                    workspace = Workspace(id = id, name = o.optString("name"), panes = panes),
+                    lastSeenMs = lastSeen,
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun writeRecentSplits(context: Context, list: List<RecentSplit>) {
+        val arr = JSONArray()
+        list.forEach { entry ->
+            val panesArr = JSONArray()
+            entry.workspace.panes.forEach { p ->
+                panesArr.put(
+                    JSONObject()
+                        .put("pkg", p.packageName)
+                        .put("l", p.left.toDouble())
+                        .put("t", p.top.toDouble())
+                        .put("r", p.right.toDouble())
+                        .put("b", p.bottom.toDouble()),
+                )
+            }
+            arr.put(
+                JSONObject()
+                    .put("id", entry.id)
+                    .put("name", entry.workspace.name)
+                    .put("ts", entry.lastSeenMs)
+                    .put("panes", panesArr),
+            )
+        }
+        Prefs.setRecentSplitsJson(context, arr.toString())
+    }
 
     fun defaultLabel(context: Context, panes: List<WorkspacePane>, fallbackIndex: Int = 1): String {
         val pm = context.packageManager
