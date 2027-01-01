@@ -961,7 +961,7 @@ class RadialHost(private val context: Context) {
                 existing.animate().cancel()
                 if (existing.visibility != View.VISIBLE) {
                     existing.refreshTheme()
-                    existing.alpha = 0f
+                    existing.alpha = 1f
                     existing.translationX = slideOffsetPx
                     existing.scaleX = 0.96f
                     existing.scaleY = 0.96f
@@ -972,7 +972,7 @@ class RadialHost(private val context: Context) {
                     .translationX(0f)
                     .scaleX(1f)
                     .scaleY(1f)
-                    .setDuration(75L)
+                    .setDuration(70L)
                     .setInterpolator(DecelerateInterpolator())
                     .start()
             }
@@ -989,7 +989,7 @@ class RadialHost(private val context: Context) {
         sliderHudOwner = owner
         sliderHudOnRight = owner.onRight
         sliderHudVisible = true
-        hud.alpha = 0f
+        hud.alpha = 1f
         hud.translationX = slideOffsetPx
         hud.scaleX = 0.96f
         hud.scaleY = 0.96f
@@ -998,7 +998,7 @@ class RadialHost(private val context: Context) {
             .translationX(0f)
             .scaleX(1f)
             .scaleY(1f)
-            .setDuration(75L)
+            .setDuration(70L)
             .setInterpolator(DecelerateInterpolator())
             .start()
     }
@@ -1161,16 +1161,57 @@ class RadialHost(private val context: Context) {
                 SidebarSlideAction.VOLUME -> {
                     slideStartValue = SystemControls.volume(ctx)
                     slideLastStep = SystemControls.volumeIndex(ctx, slideStartValue)
+                    val icon = if (slideStartValue <= 0f) R.drawable.ic_slider_volume_off else R.drawable.ic_slider_volume
+                    showOrUpdateSliderHud(this, icon, slideStartValue, "${(slideStartValue * 100f).toInt()}%")
                 }
                 SidebarSlideAction.BRIGHTNESS -> {
-                    slideStartValue = if (SystemControls.canWriteBrightness(ctx)) SystemControls.brightness(ctx) else 0f
-                    slideLastStep = (slideStartValue * 20f).toInt()
+                    if (!SystemControls.canWriteBrightness(ctx)) {
+                        slideStartValue = 0f
+                        slideLastStep = 0
+                        showOrUpdateSliderHud(
+                            this,
+                            R.drawable.ic_slider_brightness,
+                            null,
+                            ctx.getString(R.string.sidebar_slide_need_brightness),
+                        )
+                    } else {
+                        slideStartValue = SystemControls.brightness(ctx)
+                        slideLastStep = (slideStartValue * 20f).toInt()
+                        showOrUpdateSliderHud(
+                            this,
+                            R.drawable.ic_slider_brightness,
+                            slideStartValue,
+                            "${(slideStartValue * 100f).toInt()}%",
+                        )
+                    }
                 }
                 SidebarSlideAction.MUSIC_SCRUB -> {
-                    val snap = MediaScrub.activeSession(ctx)
-                    slideMediaSession = snap
-                    slideTargetMs = snap?.positionMs ?: 0L
-                    slideLastStep = ((snap?.positionMs ?: 0L) / 1000L).toInt()
+                    if (!NotificationBadges.hasAccess(ctx)) {
+                        slideMediaSession = null
+                        showOrUpdateSliderHud(
+                            this,
+                            R.drawable.ic_action_play_pause,
+                            null,
+                            ctx.getString(R.string.sidebar_slide_need_notifications),
+                        )
+                    } else {
+                        val snap = MediaScrub.activeSession(ctx)
+                        slideMediaSession = snap
+                        slideTargetMs = snap?.positionMs ?: 0L
+                        slideLastStep = ((snap?.positionMs ?: 0L) / 1000L).toInt()
+                        if (snap == null) {
+                            showOrUpdateSliderHud(
+                                this,
+                                R.drawable.ic_action_play_pause,
+                                null,
+                                ctx.getString(R.string.sidebar_slide_no_media),
+                            )
+                        } else {
+                            val frac = snap.positionMs.toFloat() / snap.durationMs.toFloat()
+                            val text = "${MediaScrub.formatTime(snap.positionMs)} / ${MediaScrub.formatTime(snap.durationMs)} (+0s)"
+                            showOrUpdateSliderHud(this, R.drawable.ic_action_play_pause, frac, text)
+                        }
+                    }
                 }
             }
             return true
@@ -1183,15 +1224,15 @@ class RadialHost(private val context: Context) {
                 SidebarSlideAction.VOLUME -> {
                     val v = (slideStartValue + rel).coerceIn(0f, 1f)
                     val idx = SystemControls.volumeIndex(ctx, v)
-                    if (!SystemControls.setVolumeIndex(ctx, idx)) {
-                        AudioAccessActivity.hold(ctx, idx)
-                    }
-                    if (idx != slideLastStep) {
-                        slideLastStep = idx
-                        view?.tick()
-                    }
                     val icon = if (v <= 0f) R.drawable.ic_slider_volume_off else R.drawable.ic_slider_volume
                     showOrUpdateSliderHud(this, icon, v, "${(v * 100f).toInt()}%")
+                    if (idx != slideLastStep) {
+                        slideLastStep = idx
+                        if (!SystemControls.setVolumeIndex(ctx, idx)) {
+                            AudioAccessActivity.hold(ctx, idx)
+                        }
+                        view?.tick()
+                    }
                 }
                 SidebarSlideAction.BRIGHTNESS -> {
                     if (!SystemControls.canWriteBrightness(ctx)) {
@@ -1205,13 +1246,13 @@ class RadialHost(private val context: Context) {
                     }
                     val v = (slideStartValue + rel).coerceIn(0f, 1f)
                     val lvl = SystemControls.brightnessLevel(v)
+                    showOrUpdateSliderHud(this, R.drawable.ic_slider_brightness, v, "${(v * 100f).toInt()}%")
                     SystemControls.setBrightnessLevel(ctx, lvl)
                     val step = (v * 20f).toInt()
                     if (step != slideLastStep) {
                         slideLastStep = step
                         view?.tick()
                     }
-                    showOrUpdateSliderHud(this, R.drawable.ic_slider_brightness, v, "${(v * 100f).toInt()}%")
                 }
                 SidebarSlideAction.MUSIC_SCRUB -> {
                     if (!NotificationBadges.hasAccess(ctx)) {

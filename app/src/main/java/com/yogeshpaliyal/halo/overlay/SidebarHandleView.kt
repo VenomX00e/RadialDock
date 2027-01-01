@@ -62,6 +62,7 @@ class SidebarHandleView(
     private var hidden = false
     private var downX = 0f
     private var downY = 0f
+    private var slideAnchorY = 0f
     private var waitingSecondTap = false
     private var lastShaderKey = ""
 
@@ -193,6 +194,7 @@ class SidebarHandleView(
                 sliding = false
                 downX = event.rawX
                 downY = event.rawY
+                slideAnchorY = event.rawY
                 invalidate()
                 tick()
                 main.removeCallbacks(openMenuRunnable)
@@ -201,24 +203,25 @@ class SidebarHandleView(
             }
             MotionEvent.ACTION_MOVE -> {
                 if (sliding) {
-                    listener.onSlideMove(event.rawY, event.rawY - downY)
+                    listener.onSlideMove(event.rawY, event.rawY - slideAnchorY)
                 } else if (menuOpen) {
                     listener.onMenuMove(event.rawX, event.rawY)
                 } else {
                     val absDx = kotlin.math.abs(event.rawX - downX)
                     val absDy = kotlin.math.abs(event.rawY - downY)
-                    // Strict ±10° vertical cone along the bar: locks this swipe as a slider so rings won't open.
-                    if (absDy > touchSlop && absDx <= absDy * TAN_10_DEG && listener.onSlideStart(downY)) {
-                        main.removeCallbacks(openMenuRunnable)
-                        sliding = true
-                        invalidate()
-                        listener.onSlideMove(event.rawY, event.rawY - downY)
-                    } else if (absDx > touchSlop * 2.2f) {
+                    val slideMinDist = maxOf(touchSlop * 2.2f, 20f * density)
+                    if (absDx > touchSlop * 2.2f) {
                         // Pulling significantly inward opens the dial promptly even before hold completes.
                         main.removeCallbacks(openMenuRunnable)
                         menuOpen = true
                         tick()
                         listener.onMenuOpen(event.rawX, event.rawY)
+                    } else if (absDy >= slideMinDist && absDx <= absDy * TAN_10_DEG && listener.onSlideStart(event.rawY)) {
+                        // Strict ±10° vertical cone measured over a real swipe distance; HUD appears first, then moves delta from lock point.
+                        main.removeCallbacks(openMenuRunnable)
+                        sliding = true
+                        slideAnchorY = event.rawY
+                        invalidate()
                     }
                 }
                 return true
