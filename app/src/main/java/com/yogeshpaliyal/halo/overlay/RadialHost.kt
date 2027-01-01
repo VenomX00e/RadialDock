@@ -1209,7 +1209,10 @@ class RadialHost(private val context: Context) {
         override fun onSlideEnd() {
             when (slideAction) {
                 SidebarSlideAction.MUSIC_SCRUB -> {
-                    slideMediaSession?.controller?.transportControls?.seekTo(slideTargetMs)
+                    val snap = slideMediaSession
+                    if (snap != null && ((slideTargetMs - snap.positionMs) / 1000L).toInt() != 0) {
+                        snap.controller.transportControls.seekTo(slideTargetMs)
+                    }
                 }
                 SidebarSlideAction.VOLUME -> {
                     AudioAccessActivity.release()
