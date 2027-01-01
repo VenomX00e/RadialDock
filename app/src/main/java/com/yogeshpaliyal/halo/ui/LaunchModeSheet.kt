@@ -62,6 +62,7 @@ fun LaunchModeCard(
     onFloatingStyle: (RadialFloatingStyle) -> Unit,
     floatingOverridesCount: Int,
     normalOverridesCount: Int,
+    defaultOverridesCount: Int,
     onOpenAppList: () -> Unit,
 ) {
     val res = LocalContext.current.resources
@@ -75,7 +76,11 @@ fun LaunchModeCard(
                 label = { res.getString(it.labelRes) },
                 detail = { res.getString(it.descriptionRes) },
                 optionIcon = {
-                    if (it == RadialLaunchMode.FLOATING) SettingIcons.Apps else SettingIcons.Fullscreen
+                    when (it) {
+                        RadialLaunchMode.DEFAULT -> SettingIcons.History
+                        RadialLaunchMode.NORMAL -> SettingIcons.Fullscreen
+                        RadialLaunchMode.FLOATING -> SettingIcons.Apps
+                    }
                 },
                 onSelect = onDefaultMode,
                 tone = BadgeTone.BLUE,
@@ -94,10 +99,15 @@ fun LaunchModeCard(
             ActionRow(
                 icon = SettingIcons.Apps,
                 title = stringResource(R.string.launch_mode_apps_title),
-                body = if (floatingOverridesCount == 0 && normalOverridesCount == 0) {
+                body = if (floatingOverridesCount == 0 && normalOverridesCount == 0 && defaultOverridesCount == 0) {
                     res.getString(R.string.launch_mode_apps_none, res.getString(defaultMode.labelRes))
                 } else {
-                    res.getString(R.string.launch_mode_apps_count, floatingOverridesCount, normalOverridesCount)
+                    res.getString(
+                        R.string.launch_mode_apps_count,
+                        floatingOverridesCount,
+                        normalOverridesCount,
+                        defaultOverridesCount,
+                    )
                 },
                 tone = BadgeTone.TEAL,
                 onClick = onOpenAppList,
@@ -108,7 +118,7 @@ fun LaunchModeCard(
 
 /**
  * Reuses the same grouped bottom-sheet design as [AppPickerSheet], letting each app choose
- * Default / Normal / Float independently from Smart Dock's own per-app launch modes.
+ * Auto / Default / Normal / Float independently from Smart Dock's own per-app launch modes.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -117,6 +127,7 @@ fun LaunchModeSheet(
     defaultMode: RadialLaunchMode,
     floatingApps: Set<String>,
     normalApps: Set<String>,
+    defaultApps: Set<String>,
     loading: Boolean = false,
     onSetOverride: (packageName: String, mode: RadialLaunchMode?) -> Unit,
     onDismiss: () -> Unit,
@@ -126,7 +137,7 @@ fun LaunchModeSheet(
 
     // Deduplicate by package name (personal + work share the per-package override set)
     // and float initially overridden apps to the top without jumping while tapped.
-    val initialOverridden = remember { floatingApps + normalApps }
+    val initialOverridden = remember { floatingApps + normalApps + defaultApps }
     val uniqueApps = remember(apps) { apps.distinctBy { it.packageName } }
     val filtered = remember(uniqueApps, query) {
         uniqueApps
@@ -186,39 +197,45 @@ fun LaunchModeSheet(
                 val override: RadialLaunchMode? = when (app.packageName) {
                     in floatingApps -> RadialLaunchMode.FLOATING
                     in normalApps -> RadialLaunchMode.NORMAL
+                    in defaultApps -> RadialLaunchMode.DEFAULT
                     else -> null
                 }
                 val top = if (i == 0) 20.dp else 4.dp
                 val bottom = if (i == count - 1) 20.dp else 4.dp
-                Row(
+                Column(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                         .padding(bottom = 2.dp)
                         .clip(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
-                    AppIcon(app, 36.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            app.label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                        )
-                        val effective = override ?: defaultMode
-                        Text(
-                            stringResource(effective.labelRes),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (override != null) colorResource(R.color.ubk_accent_bright)
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AppIcon(app, 36.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                app.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                            )
+                            val subtitle = if (override != null) {
+                                stringResource(override.labelRes)
+                            } else {
+                                stringResource(R.string.launch_mode_auto_effective, stringResource(defaultMode.labelRes))
+                            }
+                            Text(
+                                subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (override != null) colorResource(R.color.ubk_accent_bright)
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
-                    Spacer(Modifier.width(8.dp))
-                    LaunchModeTriToggle(
+                    Spacer(Modifier.height(8.dp))
+                    LaunchModeMultiToggle(
                         selected = override,
                         onSelect = { onSetOverride(app.packageName, it) },
                     )
@@ -236,7 +253,7 @@ fun LaunchModeSheet(
 }
 
 @Composable
-private fun LaunchModeTriToggle(
+private fun LaunchModeMultiToggle(
     selected: RadialLaunchMode?,
     onSelect: (RadialLaunchMode?) -> Unit,
 ) {
@@ -249,13 +266,15 @@ private fun LaunchModeTriToggle(
     val inactiveFg = colorResource(R.color.ubk_chevron)
 
     val options = listOf(
-        null to R.string.launch_mode_chip_default,
+        null to R.string.launch_mode_chip_auto,
+        RadialLaunchMode.DEFAULT to R.string.launch_mode_chip_default,
         RadialLaunchMode.NORMAL to R.string.launch_mode_chip_normal,
         RadialLaunchMode.FLOATING to R.string.launch_mode_chip_floating,
     )
 
     Row(
         Modifier
+            .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(bg)
             .border(1.dp, stroke, RoundedCornerShape(10.dp))
@@ -276,16 +295,17 @@ private fun LaunchModeTriToggle(
             }
             Box(
                 Modifier
+                    .weight(1f)
                     .clip(RoundedCornerShape(8.dp))
                     .background(pillBg)
                     .clickable { onSelect(mode) }
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 6.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     stringResource(labelRes),
                     color = pillFg,
-                    fontSize = 11.sp,
+                    fontSize = 11.5.sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,
                 )

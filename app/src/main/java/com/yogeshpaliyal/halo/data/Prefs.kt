@@ -88,6 +88,7 @@ object Prefs {
     const val KEY_LAUNCH_FLOATING_STYLE = "radial_launch_floating_style"
     const val KEY_LAUNCH_APP_FLOATING = "radial_launch_app_floating"
     const val KEY_LAUNCH_APP_NORMAL = "radial_launch_app_normal"
+    const val KEY_LAUNCH_APP_DEFAULT = "radial_launch_app_default"
 
     const val SIDEBAR_SAFE_HEIGHT_DP = 200
     const val SIDEBAR_MIN_HEIGHT_DP = 48
@@ -472,7 +473,7 @@ object Prefs {
     fun defaultLaunchMode(context: Context): RadialLaunchMode =
         sp(context).getString(KEY_LAUNCH_DEFAULT_MODE, null)
             ?.let { runCatching { RadialLaunchMode.valueOf(it) }.getOrNull() }
-            ?: RadialLaunchMode.NORMAL
+            ?: RadialLaunchMode.DEFAULT
     fun setDefaultLaunchMode(context: Context, mode: RadialLaunchMode) =
         sp(context).edit { putString(KEY_LAUNCH_DEFAULT_MODE, mode.name) }
 
@@ -489,10 +490,14 @@ object Prefs {
     fun launchAppNormal(context: Context): Set<String> =
         sp(context).getStringSet(KEY_LAUNCH_APP_NORMAL, emptySet()).orEmpty()
 
+    fun launchAppDefault(context: Context): Set<String> =
+        sp(context).getStringSet(KEY_LAUNCH_APP_DEFAULT, emptySet()).orEmpty()
+
     /** Returns the effective launch mode for [pkg] when opened from Bubble or Side Bar. */
     fun effectiveLaunchMode(context: Context, pkg: String): RadialLaunchMode = when (pkg) {
         in launchAppFloating(context) -> RadialLaunchMode.FLOATING
         in launchAppNormal(context) -> RadialLaunchMode.NORMAL
+        in launchAppDefault(context) -> RadialLaunchMode.DEFAULT
         else -> defaultLaunchMode(context)
     }
 
@@ -501,18 +506,21 @@ object Prefs {
         context: Context,
         pkg: String,
         mode: RadialLaunchMode?,
-    ): Pair<Set<String>, Set<String>> {
+    ): Triple<Set<String>, Set<String>, Set<String>> {
         val floating = launchAppFloating(context).toMutableSet().apply { remove(pkg) }
         val normal = launchAppNormal(context).toMutableSet().apply { remove(pkg) }
+        val defaults = launchAppDefault(context).toMutableSet().apply { remove(pkg) }
         when (mode) {
             RadialLaunchMode.FLOATING -> floating.add(pkg)
             RadialLaunchMode.NORMAL -> normal.add(pkg)
+            RadialLaunchMode.DEFAULT -> defaults.add(pkg)
             null -> Unit
         }
         sp(context).edit {
             putStringSet(KEY_LAUNCH_APP_FLOATING, floating)
             putStringSet(KEY_LAUNCH_APP_NORMAL, normal)
+            putStringSet(KEY_LAUNCH_APP_DEFAULT, defaults)
         }
-        return floating to normal
+        return Triple(floating, normal, defaults)
     }
 }

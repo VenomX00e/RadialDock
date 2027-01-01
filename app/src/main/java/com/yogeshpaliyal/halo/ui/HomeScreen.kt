@@ -223,6 +223,7 @@ fun HomeScreen() {
     var floatingStyle by remember { mutableStateOf(Prefs.floatingStyle(context)) }
     var launchAppFloating by remember { mutableStateOf(Prefs.launchAppFloating(context)) }
     var launchAppNormal by remember { mutableStateOf(Prefs.launchAppNormal(context)) }
+    var launchAppDefault by remember { mutableStateOf(Prefs.launchAppDefault(context)) }
     var showLaunchModeSheet by remember { mutableStateOf(false) }
 
     fun syncHostAfterToggle(bubbleOn: Boolean, sidebarOn: Boolean) {
@@ -522,6 +523,7 @@ fun HomeScreen() {
                                         onFloatingStyle = { floatingStyle = it; Prefs.setFloatingStyle(context, it) },
                                         floatingOverridesCount = launchAppFloating.size,
                                         normalOverridesCount = launchAppNormal.size,
+                                        defaultOverridesCount = launchAppDefault.size,
                                         onOpenAppList = { showLaunchModeSheet = true },
                                     )
                                 }
@@ -605,10 +607,12 @@ fun HomeScreen() {
             defaultMode = defaultLaunchMode,
             floatingApps = launchAppFloating,
             normalApps = launchAppNormal,
+            defaultApps = launchAppDefault,
             onSetOverride = { pkg, mode ->
-                val (floating, normal) = Prefs.setLaunchAppOverride(context, pkg, mode)
+                val (floating, normal, defaults) = Prefs.setLaunchAppOverride(context, pkg, mode)
                 launchAppFloating = floating
                 launchAppNormal = normal
+                launchAppDefault = defaults
             },
             onDismiss = { showLaunchModeSheet = false },
         )

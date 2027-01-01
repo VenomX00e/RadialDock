@@ -54,6 +54,7 @@ enum class SidebarColorMode(@StringRes val labelRes: Int, @StringRes val descrip
 
 /** Shared launch mode for apps opened from Bubble and Side Bar (separate from Dock). */
 enum class RadialLaunchMode(@StringRes val labelRes: Int, @StringRes val descriptionRes: Int) {
+    DEFAULT(R.string.launch_mode_default, R.string.launch_mode_default_desc),
     NORMAL(R.string.launch_mode_normal, R.string.launch_mode_normal_desc),
     FLOATING(R.string.launch_mode_floating, R.string.launch_mode_floating_desc),
 }
