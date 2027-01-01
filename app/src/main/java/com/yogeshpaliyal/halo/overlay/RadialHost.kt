@@ -59,15 +59,21 @@ class RadialHost(private val context: Context) {
     private var sliderHudOwner: SidebarDock? = null
     private var sliderHudOnRight = true
     private var sliderHudVisible = false
+    private var sliderHudDrawn = false
     private var sliderHudOffsetPx = 0
     private var sliderHudClampedY = 0
     private val hideSliderHudRunnable = Runnable { fadeOutSliderHud() }
+    private val markHudDrawnRunnable = Runnable {
+        if (sliderHudVisible) sliderHudDrawn = true
+    }
     private var slideAction = SidebarSlideAction.OFF
     private var slideStartValue = 0f
     private var slideLastStep = -1
     private var slideMediaSession: MediaScrub.SessionSnapshot? = null
     private var slideTargetMs = 0L
     private var slideDragRangePx = 1f
+    private var slideWaitingAnchor = false
+    private var slideAnchorRawY = 0f
     private var previewView: RadialMenuView? = null
     private var previewFullHalf = 0f
     private var previewExtentRings = 0
@@ -933,14 +939,48 @@ class RadialHost(private val context: Context) {
         return barOffsetPx to rawCenterY.coerceIn(minY, maxY)
     }
 
+    private fun prewarmSliderHud(owner: SidebarDock) {
+        if (Prefs.sidebarSlideAction(context) == SidebarSlideAction.OFF) return
+        if (sliderHud != null && sliderHudOnRight == owner.onRight) return
+        if (sliderHud != null) removeSliderHud()
+        val (offsetPx, clampedY) = computeSliderHudPosition(owner)
+        val hud = runCatching { EdgeSliderHud(context) }.getOrNull() ?: return
+        hud.visibility = View.INVISIBLE
+        hud.alpha = 1f
+        hud.translationX = 0f
+        hud.scaleX = 1f
+        hud.scaleY = 1f
+        val lp = EdgeSliderHud.layoutParams(owner.onRight, clampedY, offsetPx)
+        val added = runCatching { wm.addView(hud, lp) }.isSuccess
+        if (!added) return
+        sliderHud = hud
+        sliderHudOwner = owner
+        sliderHudOnRight = owner.onRight
+        sliderHudVisible = false
+        sliderHudDrawn = false
+    }
+
+    private fun scheduleMarkHudDrawn(hud: EdgeSliderHud) {
+        main.removeCallbacks(markHudDrawnRunnable)
+        hud.postOnAnimation {
+            if (sliderHud === hud && sliderHudVisible) {
+                hud.postOnAnimation {
+                    if (sliderHud === hud && sliderHudVisible) {
+                        sliderHudDrawn = true
+                    }
+                }
+            }
+        }
+        // Fallback in case choreographer callback is delayed while overlay initializes.
+        main.postDelayed(markHudDrawnRunnable, 80L)
+    }
+
     private fun showOrUpdateSliderHud(
         owner: SidebarDock,
         iconRes: Int,
         fraction: Float?,
         text: String,
     ) {
-        val density = context.resources.displayMetrics.density
-        val slideOffsetPx = (if (owner.onRight) 6f else -6f) * density
         val barOffsetPx = sliderHudOffsetPx
         val clampedY = sliderHudClampedY
 
@@ -958,23 +998,16 @@ class RadialHost(private val context: Context) {
             }
             if (!sliderHudVisible) {
                 sliderHudVisible = true
+                sliderHudDrawn = false
                 existing.animate().cancel()
-                if (existing.visibility != View.VISIBLE) {
-                    existing.refreshTheme()
-                    existing.alpha = 1f
-                    existing.translationX = slideOffsetPx
-                    existing.scaleX = 0.96f
-                    existing.scaleY = 0.96f
-                    existing.visibility = View.VISIBLE
-                }
-                existing.animate()
-                    .alpha(1f)
-                    .translationX(0f)
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .setDuration(70L)
-                    .setInterpolator(DecelerateInterpolator())
-                    .start()
+                existing.refreshTheme()
+                existing.alpha = 1f
+                existing.translationX = 0f
+                existing.scaleX = 1f
+                existing.scaleY = 1f
+                existing.visibility = View.VISIBLE
+                existing.invalidate()
+                scheduleMarkHudDrawn(existing)
             }
             return
         }
@@ -982,6 +1015,11 @@ class RadialHost(private val context: Context) {
         if (existing != null) removeSliderHud()
         val hud = runCatching { EdgeSliderHud(context) }.getOrNull() ?: return
         hud.update(iconRes, fraction, text)
+        hud.alpha = 1f
+        hud.translationX = 0f
+        hud.scaleX = 1f
+        hud.scaleY = 1f
+        hud.visibility = View.VISIBLE
         val lp = EdgeSliderHud.layoutParams(owner.onRight, clampedY, barOffsetPx)
         val added = runCatching { wm.addView(hud, lp) }.isSuccess
         if (!added) return
@@ -989,22 +1027,13 @@ class RadialHost(private val context: Context) {
         sliderHudOwner = owner
         sliderHudOnRight = owner.onRight
         sliderHudVisible = true
-        hud.alpha = 1f
-        hud.translationX = slideOffsetPx
-        hud.scaleX = 0.96f
-        hud.scaleY = 0.96f
-        hud.animate()
-            .alpha(1f)
-            .translationX(0f)
-            .scaleX(1f)
-            .scaleY(1f)
-            .setDuration(70L)
-            .setInterpolator(DecelerateInterpolator())
-            .start()
+        sliderHudDrawn = false
+        scheduleMarkHudDrawn(hud)
     }
 
     private fun scheduleHideSliderHud() {
         main.removeCallbacks(hideSliderHudRunnable)
+        main.removeCallbacks(markHudDrawnRunnable)
         if (sliderHud != null) {
             main.postDelayed(hideSliderHudRunnable, 600L)
         }
@@ -1015,16 +1044,22 @@ class RadialHost(private val context: Context) {
         val density = context.resources.displayMetrics.density
         val slideOffsetPx = (if (sliderHudOnRight) 6f else -6f) * density
         sliderHudVisible = false
+        sliderHudDrawn = false
+        main.removeCallbacks(markHudDrawnRunnable)
         hud.animate().cancel()
         hud.animate()
             .alpha(0f)
             .translationX(slideOffsetPx)
             .scaleX(0.96f)
             .scaleY(0.96f)
-            .setDuration(150L)
+            .setDuration(140L)
             .withEndAction {
                 if (sliderHud === hud && !sliderHudVisible) {
                     hud.visibility = View.INVISIBLE
+                    hud.alpha = 1f
+                    hud.translationX = 0f
+                    hud.scaleX = 1f
+                    hud.scaleY = 1f
                 }
             }
             .start()
@@ -1032,10 +1067,12 @@ class RadialHost(private val context: Context) {
 
     private fun removeSliderHud() {
         main.removeCallbacks(hideSliderHudRunnable)
+        main.removeCallbacks(markHudDrawnRunnable)
         val hud = sliderHud
         sliderHud = null
         sliderHudOwner = null
         sliderHudVisible = false
+        sliderHudDrawn = false
         if (hud != null) {
             hud.animate().cancel()
             runCatching { wm.removeView(hud) }
@@ -1075,6 +1112,7 @@ class RadialHost(private val context: Context) {
             view = v
             runCatching { wm.addView(v, params) }
             if (sidebarHiddenNow) v.setHidden(true)
+            prewarmSliderHud(this)
         }
 
         fun updateLayout() {
@@ -1214,11 +1252,18 @@ class RadialHost(private val context: Context) {
                     }
                 }
             }
+            slideWaitingAnchor = true
             return true
         }
 
         override fun onSlideMove(rawY: Float, deltaY: Float) {
-            val rel = -deltaY / slideDragRangePx
+            if (!sliderHudDrawn) return
+            if (slideWaitingAnchor) {
+                slideWaitingAnchor = false
+                slideAnchorRawY = rawY
+                return
+            }
+            val rel = -(rawY - slideAnchorRawY) / slideDragRangePx
             when (slideAction) {
                 SidebarSlideAction.OFF -> Unit
                 SidebarSlideAction.VOLUME -> {
@@ -1307,6 +1352,7 @@ class RadialHost(private val context: Context) {
             }
             slideMediaSession = null
             slideAction = SidebarSlideAction.OFF
+            slideWaitingAnchor = false
             scheduleHideSliderHud()
         }
     }

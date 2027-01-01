@@ -67,7 +67,7 @@ class SidebarHandleView(
     private var lastShaderKey = ""
 
     private val openMenuRunnable = Runnable {
-        if (!pressed || menuOpen) return@Runnable
+        if (!pressed || menuOpen || sliding) return@Runnable
         menuOpen = true
         tick()
         listener.onMenuOpen(downX, downY)
@@ -209,19 +209,33 @@ class SidebarHandleView(
                 } else {
                     val absDx = kotlin.math.abs(event.rawX - downX)
                     val absDy = kotlin.math.abs(event.rawY - downY)
-                    val slideMinDist = maxOf(touchSlop * 2.2f, 20f * density)
-                    if (absDx > touchSlop * 2.2f) {
-                        // Pulling significantly inward opens the dial promptly even before hold completes.
-                        main.removeCallbacks(openMenuRunnable)
-                        menuOpen = true
-                        tick()
-                        listener.onMenuOpen(event.rawX, event.rawY)
-                    } else if (absDy >= slideMinDist && absDx <= absDy * TAN_10_DEG && listener.onSlideStart(event.rawY)) {
-                        // Strict ±10° vertical cone measured over a real swipe distance; HUD appears first, then moves delta from lock point.
-                        main.removeCallbacks(openMenuRunnable)
-                        sliding = true
-                        slideAnchorY = event.rawY
-                        invalidate()
+                    val inwardDx = if (onRightEdge) downX - event.rawX else event.rawX - downX
+                    val inwardThreshold = touchSlop * 1.6f
+                    val slideMinDist = maxOf(touchSlop * 3f, 28f * density)
+                    when {
+                        inwardDx > inwardThreshold -> {
+                            // Pulling inward opens the dial promptly even before hold completes.
+                            main.removeCallbacks(openMenuRunnable)
+                            menuOpen = true
+                            tick()
+                            listener.onMenuOpen(event.rawX, event.rawY)
+                        }
+                        absDy >= slideMinDist && absDx <= absDy * TAN_10_DEG -> {
+                            // Strict ±10° vertical cone measured over >= 28dp locks this swipe as a slider.
+                            if (listener.onSlideStart(event.rawY)) {
+                                main.removeCallbacks(openMenuRunnable)
+                                sliding = true
+                                slideAnchorY = event.rawY
+                                invalidate()
+                            }
+                        }
+                        absDy >= slideMinDist && inwardDx > 0f -> {
+                            // Diagonal downward/upward swipe outside ±10° opens the rings instead of sliding.
+                            main.removeCallbacks(openMenuRunnable)
+                            menuOpen = true
+                            tick()
+                            listener.onMenuOpen(event.rawX, event.rawY)
+                        }
                     }
                 }
                 return true
