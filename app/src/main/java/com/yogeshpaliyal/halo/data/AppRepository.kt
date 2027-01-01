@@ -45,9 +45,10 @@ data class AppEntry(
 ) {
     val isFolder: Boolean get() = Folders.isFolderKey(key)
     val isShortcut: Boolean get() = Shortcuts.isShortcutKey(key)
+    val isWorkspace: Boolean get() = Workspaces.isWorkspaceKey(key)
 
-    /** A real app: not a quick action, folder or shortcut. */
-    val isApp: Boolean get() = action == null && !isFolder && !isShortcut
+    /** A real app: not a quick action, folder, shortcut or workspace. */
+    val isApp: Boolean get() = action == null && !isFolder && !isShortcut && !isWorkspace
 
     val icon: Drawable by lazy { iconLoader() }
 }
@@ -88,6 +89,26 @@ class AppRepository(context: Context) {
     /** Links and app shortcuts the user added, oldest first. */
     fun shortcuts(): List<AppEntry> = Shortcuts.all(context).map(::shortcutEntry)
 
+    /** Saved multi-app window layouts, oldest first. */
+    fun workspaces(): List<AppEntry> = Workspaces.all(context).map(::workspaceEntry)
+
+    private fun workspaceEntry(workspace: Workspace): AppEntry = AppEntry(
+        key = workspace.key,
+        packageName = "",
+        label = workspace.name,
+        iconLoader = {
+            val icons = workspace.panes.map { pane ->
+                runCatching { entryFor(pane.packageName)?.iconLoader?.invoke() }.getOrNull()
+                    ?: runCatching { context.packageManager.getApplicationIcon(pane.packageName) }.getOrNull()
+            }
+            WorkspaceIcon(workspace.panes, icons)
+        },
+        component = null,
+        user = null,
+        isWork = false,
+        available = true,
+    )
+
     private fun shortcutEntry(shortcut: Shortcut): AppEntry = AppEntry(
         key = shortcut.key,
         packageName = "",
@@ -127,6 +148,7 @@ class AppRepository(context: Context) {
         if (key.startsWith(QuickAction.PREFIX)) return QuickAction.fromKey(key)?.let(::actionEntry)
         if (Folders.isFolderKey(key)) return folderEntry(key)
         if (Shortcuts.isShortcutKey(key)) return Shortcuts.get(context, key)?.let(::shortcutEntry)
+        if (Workspaces.isWorkspaceKey(key)) return Workspaces.get(context, key)?.let(::workspaceEntry)
         val pkg = key.substringBefore('@')
         val user = if ('@' in key) {
             key.substringAfter('@').toLongOrNull()?.let { userManager.getUserForSerialNumber(it) }
@@ -237,6 +259,8 @@ class AppRepository(context: Context) {
             QuickActions.perform(context, action)
         } else if (app.isShortcut) {
             Shortcuts.get(context, app.key)?.let { Shortcuts.open(context, it) } ?: false
+        } else if (app.isWorkspace) {
+            Workspaces.get(context, app.key)?.let { Workspaces.launch(context, it) } ?: false
         } else {
             val mode = Prefs.effectiveLaunchMode(context, app.packageName)
             val options = if (mode == RadialLaunchMode.DEFAULT) {

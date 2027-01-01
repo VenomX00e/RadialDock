@@ -43,6 +43,7 @@ object Prefs {
     const val KEY_NOTIFICATION_DOTS = "radial_notification_dots"
     const val KEY_FOLDERS = "radial_folders"
     const val KEY_SHORTCUTS = "radial_shortcuts"
+    const val KEY_WORKSPACES = "radial_workspaces"
     const val KEY_BUBBLE_PALETTE = "radial_bubble_palette"
     const val KEY_BUBBLE_CHARACTER = "radial_bubble_character"
     const val KEY_BUBBLE_ANIMATIONS = "radial_bubble_animations"
@@ -142,6 +143,10 @@ object Prefs {
     /** Links and app shortcuts, see [Shortcuts]. */
     fun shortcutsJson(context: Context): String? = sp(context).getString(KEY_SHORTCUTS, null)
     fun setShortcutsJson(context: Context, json: String) = sp(context).edit { putString(KEY_SHORTCUTS, json) }
+
+    /** Saved multi-app window layouts, see [Workspaces]. */
+    fun workspacesJson(context: Context): String? = sp(context).getString(KEY_WORKSPACES, null)
+    fun setWorkspacesJson(context: Context, json: String) = sp(context).edit { putString(KEY_WORKSPACES, json) }
 
     /** Recent apps fill the dial's outer ring. On by default; off leaves favourites and sliders only. */
     fun showRecents(context: Context): Boolean = sp(context).getBoolean(KEY_SHOW_RECENTS, true)

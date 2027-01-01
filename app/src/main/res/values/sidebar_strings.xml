@@ -87,4 +87,21 @@
     <string name="launch_mode_chip_floating">Float</string>
     <string name="launch_mode_auto_effective">Auto · %1$s</string>
     <string name="launch_mode_freeform_hint">Floating windows require \"Enable freeform windows\" in Developer Options if your device disables it by default.</string>
+
+    <!-- Saved layouts (Workspaces) -->
+    <string name="action_save_layout">Save layout</string>
+    <string name="workspaces_title">Saved layouts</string>
+    <string name="workspaces_empty_title">No saved layouts yet</string>
+    <string name="workspaces_empty_body">Arrange 2–4 apps on screen, then tap Save layout from your Radial dial to restore their exact positions later.</string>
+    <string name="workspaces_pane_count">%1$d apps</string>
+    <string name="workspaces_launch">Open</string>
+    <string name="workspaces_pin">Add to dial</string>
+    <string name="workspaces_unpin">On dial</string>
+    <string name="workspaces_rename_title">Rename layout</string>
+    <string name="workspaces_delete">Delete</string>
+    <string name="workspace_default_name">Layout %1$d</string>
+    <string name="workspace_capture_need_two">Open 2 or more apps on screen first to save a layout.</string>
+    <string name="workspace_saved_toast">Saved layout (%1$d apps)</string>
+    <string name="workspace_saved_full_toast">Saved layout (%1$d apps) — favourites full, find it in Saved layouts.</string>
+    <string name="workspace_save_hint">Tip: add \"Save layout\" to your dial favourites to capture any split or floating arrangement in one swipe.</string>
 </resources>

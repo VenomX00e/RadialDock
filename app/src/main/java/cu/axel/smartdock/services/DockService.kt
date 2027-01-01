@@ -262,6 +262,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        instance = java.lang.ref.WeakReference(this)
         Utils.startupTime = System.currentTimeMillis()
         systemApp = AppUtils.isSystemApp(this, packageName)
         maxApps = sharedPreferences.getString("max_running_apps", "10")!!.toInt()
@@ -2105,6 +2106,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     }
 
     override fun onDestroy() {
+        if (instance?.get() === this) instance = null
         //TODO: Unregister all receivers
         sharedPreferences.unregisterOnSharedPreferenceChangeListener(this)
         if (::batteryReceiver.isInitialized)
@@ -2646,5 +2648,62 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             }
         }
 
+    }
+
+    companion object {
+        @Volatile
+        private var instance: java.lang.ref.WeakReference<DockService>? = null
+
+        /**
+         * Returns normalized screen bounds (0f..1f) of every visible application window
+         * currently on screen, excluding system UI, home launchers, and RadialDock itself.
+         */
+        fun captureVisibleWindows(): List<com.yogeshpaliyal.halo.data.WorkspacePane> {
+            val service = instance?.get() ?: return emptyList()
+            val displayBounds = DeviceUtils.getDisplayBounds(service, Display.DEFAULT_DISPLAY)
+            val sw = displayBounds.width().coerceAtLeast(1).toFloat()
+            val sh = displayBounds.height().coerceAtLeast(1).toFloat()
+
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val homePackages = service.packageManager.queryIntentActivities(homeIntent, 0)
+                .mapTo(HashSet()) { it.activityInfo.packageName }
+
+            val byPkg = LinkedHashMap<String, android.graphics.Rect>()
+            val rect = android.graphics.Rect()
+            val windowList = runCatching { service.windows }.getOrNull().orEmpty()
+            for (window in windowList) {
+                if (window.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) {
+                    continue
+                }
+                val pkg = runCatching { window.root?.packageName?.toString() }.getOrNull() ?: continue
+                if (pkg.isEmpty() || pkg == service.packageName || pkg == "com.android.systemui" || pkg in homePackages) {
+                    continue
+                }
+                if (service.packageManager.getLaunchIntentForPackage(pkg) == null) continue
+                window.getBoundsInScreen(rect)
+                val clamped = android.graphics.Rect(
+                    rect.left.coerceIn(0, displayBounds.width()),
+                    rect.top.coerceIn(0, displayBounds.height()),
+                    rect.right.coerceIn(0, displayBounds.width()),
+                    rect.bottom.coerceIn(0, displayBounds.height()),
+                )
+                if (clamped.width() < sw * 0.1f || clamped.height() < sh * 0.1f) continue
+                val prev = byPkg[pkg]
+                if (prev == null || clamped.width() * clamped.height() > prev.width() * prev.height()) {
+                    byPkg[pkg] = clamped
+                }
+            }
+            return byPkg.entries
+                .map { (pkg, r) ->
+                    com.yogeshpaliyal.halo.data.WorkspacePane(
+                        packageName = pkg,
+                        left = (r.left / sw).coerceIn(0f, 1f),
+                        top = (r.top / sh).coerceIn(0f, 1f),
+                        right = (r.right / sw).coerceIn(0f, 1f),
+                        bottom = (r.bottom / sh).coerceIn(0f, 1f),
+                    )
+                }
+                .sortedWith(compareBy({ it.left }, { it.top }))
+        }
     }
 }

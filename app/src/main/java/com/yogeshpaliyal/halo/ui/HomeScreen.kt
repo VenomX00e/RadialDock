@@ -56,6 +56,8 @@ import com.yogeshpaliyal.halo.data.Shortcut
 import com.yogeshpaliyal.halo.data.ShortcutResult
 import com.yogeshpaliyal.halo.data.Shortcuts
 import com.yogeshpaliyal.halo.data.TapAction
+import com.yogeshpaliyal.halo.data.Workspace
+import com.yogeshpaliyal.halo.data.Workspaces
 import com.yogeshpaliyal.halo.overlay.BubblePalette
 import com.yogeshpaliyal.halo.overlay.NotificationBadges
 import com.yogeshpaliyal.halo.overlay.RadialHost
@@ -112,6 +114,16 @@ fun HomeScreen() {
     LaunchedEffect(shortcutsVersion, resumeTick) {
         shortcutEntries = withContext(Dispatchers.IO) { repo.shortcuts() }
     }
+    var workspacesVersion by remember { mutableIntStateOf(0) }
+    var workspacePairs by remember { mutableStateOf<List<Pair<Workspace, AppEntry>>>(emptyList()) }
+    LaunchedEffect(workspacesVersion, resumeTick) {
+        workspacePairs = withContext(Dispatchers.IO) {
+            Workspaces.all(context).mapNotNull { ws ->
+                repo.entryFor(ws.key)?.let { ws to it }
+            }
+        }
+    }
+    val workspaceEntries = remember(workspacePairs) { workspacePairs.map { it.second } }
     val dialItems = remember(shortcutEntries, apps) { shortcutEntries + apps }
     var editingShortcut by remember { mutableStateOf<ShortcutEdit?>(null) }
     var showShortcutSources by remember { mutableStateOf(false) }
@@ -421,6 +433,25 @@ fun HomeScreen() {
                                         }
                                     },
                                 )
+                            }
+                            item {
+                                Section(stringResource(R.string.workspaces_title)) {
+                                    WorkspacesCard(
+                                        workspaces = workspacePairs,
+                                        favorites = favorites,
+                                        onLaunch = { Workspaces.launch(context, it) },
+                                        onTogglePin = { favorites = Prefs.toggleFavorite(context, it.key) },
+                                        onRename = { ws, name ->
+                                            Workspaces.rename(context, ws.key, name)
+                                            workspacesVersion++
+                                        },
+                                        onDelete = { ws ->
+                                            Workspaces.delete(context, ws.key)
+                                            favorites = Prefs.favorites(context)
+                                            workspacesVersion++
+                                        },
+                                    )
+                                }
                             }
                             item {
                                 StyleTeaserCard(bubbleCharacter, bubblePalette, accessory) { page = Page.APPEARANCE }
@@ -740,7 +771,7 @@ fun HomeScreen() {
     if (showPicker) {
         AppPickerSheet(
             loading = !appsLoaded,
-            apps = folderEntries + shortcutEntries + apps,
+            apps = folderEntries + workspaceEntries + shortcutEntries + apps,
             selected = favorites,
             onToggle = { favorites = Prefs.toggleFavorite(context, it.key) },
             onDismiss = { showPicker = false },
@@ -765,6 +796,7 @@ fun HomeScreen() {
                 }
             },
             onEditFolder = { entry ->
+                if (entry.isWorkspace) return@AppPickerSheet
                 showPicker = false
                 if (entry.isShortcut) {
                     backToPickerAfterShortcut.value = true

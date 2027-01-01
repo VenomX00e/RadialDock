@@ -22,6 +22,7 @@ enum class QuickAction(val key: String, @StringRes val labelRes: Int) {
     FLASHLIGHT("action:flashlight", R.string.action_flashlight),
     VOLUME("action:volume", R.string.action_volume),
     PLAY_PAUSE("action:play_pause", R.string.action_play_pause),
+    SAVE_LAYOUT("action:save_layout", R.string.action_save_layout),
     ;
 
     companion object {
@@ -43,6 +44,7 @@ object QuickActions {
         QuickAction.FLASHLIGHT -> if (torchOn) R.drawable.ic_action_flashlight_on else R.drawable.ic_action_flashlight
         QuickAction.VOLUME -> R.drawable.ic_action_volume
         QuickAction.PLAY_PAUSE -> R.drawable.ic_action_play_pause
+        QuickAction.SAVE_LAYOUT -> R.drawable.ic_action_save_layout
     }
 
     fun isAvailable(context: Context, action: QuickAction): Boolean =
@@ -60,6 +62,14 @@ object QuickActions {
             val now = SystemClock.uptimeMillis()
             am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 0))
             am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 0))
+            true
+        }
+        QuickAction.SAVE_LAYOUT -> {
+            val appContext = context.applicationContext
+            // Short delay lets the Radial dial overlay finish closing before reading interactive windows.
+            Handler(Looper.getMainLooper()).postDelayed({
+                Workspaces.captureCurrentLayout(appContext)
+            }, 220L)
             true
         }
     }
