@@ -1262,7 +1262,7 @@ class RadialMenuView(
         /** Space between neighbouring icons on a ring. */
         private const val ICON_GAP_DP = 12f
         private const val FOLDER_DWELL_MS = 280L
-        private const val ALL_APPS_DWELL_MS = 2000L
+        private const val ALL_APPS_DWELL_MS = 1000L
         /** Slider arcs: track thickness, and distance from the outermost ring's centre line. */
         private const val SLIDER_TRACK_DP = 30f
         private const val SLIDER_GAP_DP = 58f

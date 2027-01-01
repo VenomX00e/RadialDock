@@ -128,5 +128,5 @@
     <string name="action_all_apps">All apps</string>
     <string name="all_apps_search_hint">Search apps…</string>
     <string name="all_apps_empty">No matching apps</string>
-    <string name="all_apps_hold_hint">Hold 2s to open</string>
+    <string name="all_apps_hold_hint">Hold 1s to open</string>
 </resources>

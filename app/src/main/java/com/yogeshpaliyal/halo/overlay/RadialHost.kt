@@ -52,6 +52,8 @@ class RadialHost(private val context: Context) {
     private var menuOwnerDock: Dock? = null
     private var menuOwnerBar: SidebarDock? = null
     private var allAppsOverlay: AllAppsOverlay? = null
+    private var allAppsOwnerDock: Dock? = null
+    private var allAppsOwnerBar: SidebarDock? = null
     private var previewView: RadialMenuView? = null
     private var previewFullHalf = 0f
     private var previewRequestedY = 0f
@@ -523,8 +525,10 @@ class RadialHost(private val context: Context) {
         }
         view.onVolumeBlocked = { index -> AudioAccessActivity.hold(context, index) }
         view.onAllAppsOpen = {
+            val dockOwner = menuOwnerDock
+            val barOwner = menuOwnerBar
             removeMenu(animate = false)
-            showAllApps(onRightEdge, centerY)
+            showAllApps(onRightEdge, centerY, dockOwner, barOwner)
         }
         if (tapMode) armTapMode(view)
         wm.addView(view, menuParams)
@@ -593,7 +597,12 @@ class RadialHost(private val context: Context) {
         return Triple(ringItems, extentRings, soloCount)
     }
 
-    private fun showAllApps(onRightEdge: Boolean, centerY: Float) {
+    private fun showAllApps(
+        onRightEdge: Boolean,
+        centerY: Float,
+        ownerDock: Dock? = null,
+        ownerBar: SidebarDock? = null,
+    ) {
         removeAllApps()
         val screen = screenSize()
         val (top, bottom) = safeInsets()
@@ -621,13 +630,22 @@ class RadialHost(private val context: Context) {
                 runCatching { wm.updateViewLayout(view, p) }
             },
         )
-        runCatching { wm.addView(overlay, lp) }.onSuccess { allAppsOverlay = overlay }
+        runCatching { wm.addView(overlay, lp) }.onSuccess {
+            allAppsOverlay = overlay
+            allAppsOwnerDock = ownerDock
+            allAppsOwnerBar = ownerBar
+        }
     }
 
     private fun removeAllApps() {
-        val view = allAppsOverlay ?: return
+        val view = allAppsOverlay
         allAppsOverlay = null
-        runCatching { wm.removeView(view) }
+        allAppsOwnerDock = null
+        allAppsOwnerBar = null
+        if (view != null) {
+            view.cancelFinger()
+            runCatching { wm.removeView(view) }
+        }
     }
 
     private fun updatePreviewScale(requestedScale: Float) {
@@ -919,16 +937,34 @@ class RadialHost(private val context: Context) {
         override fun onMenuOpen(rawX: Float, rawY: Float) = showMenuForBar(this)
 
         override fun onMenuMove(rawX: Float, rawY: Float) {
+            if (allAppsOwnerBar === this) {
+                if (allAppsOverlay?.updateFinger(rawX, rawY) == true) view?.tick()
+                return
+            }
             if (menuOwnerBar !== this) return
             if (menu?.updateFinger(rawX, rawY) == true) view?.tick()
         }
 
         override fun onMenuRelease(rawX: Float, rawY: Float) {
+            if (allAppsOwnerBar === this) {
+                val overlay = allAppsOverlay
+                allAppsOwnerBar = null
+                val picked = overlay?.finishFinger(rawX, rawY)
+                if (picked != null) {
+                    removeAllApps()
+                    launch(picked)
+                }
+                return
+            }
             if (menuOwnerBar !== this) return
             handleMenuRelease(menu, rawX, rawY)
         }
 
         override fun onMenuCancel() {
+            if (allAppsOwnerBar === this) {
+                removeAllApps()
+                return
+            }
             if (menuOwnerBar === this) removeMenu()
         }
     }
@@ -1113,16 +1149,34 @@ class RadialHost(private val context: Context) {
         override fun onMenuOpen(rawX: Float, rawY: Float) = showMenuForDock(this)
 
         override fun onMenuMove(rawX: Float, rawY: Float) {
+            if (allAppsOwnerDock === this) {
+                if (allAppsOverlay?.updateFinger(rawX, rawY) == true) view?.tick()
+                return
+            }
             if (menuOwnerDock !== this) return
             if (menu?.updateFinger(rawX, rawY) == true) view?.tick()
         }
 
         override fun onMenuRelease(rawX: Float, rawY: Float) {
+            if (allAppsOwnerDock === this) {
+                val overlay = allAppsOverlay
+                allAppsOwnerDock = null
+                val picked = overlay?.finishFinger(rawX, rawY)
+                if (picked != null) {
+                    removeAllApps()
+                    launch(picked)
+                }
+                return
+            }
             if (menuOwnerDock !== this) return
             handleMenuRelease(menu, rawX, rawY)
         }
 
         override fun onMenuCancel() {
+            if (allAppsOwnerDock === this) {
+                removeAllApps()
+                return
+            }
             if (menuOwnerDock === this) removeMenu()
         }
     }
