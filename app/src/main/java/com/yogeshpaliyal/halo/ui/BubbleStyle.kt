@@ -310,6 +310,9 @@ fun DialThemeCard(
     dialScale: Float,
     onDialScale: (Float) -> Unit,
     onDialScaleFinished: () -> Unit = {},
+    dialOpacity: Float,
+    onDialOpacity: (Float) -> Unit,
+    onDialOpacityFinished: () -> Unit = {},
 ) {
     DockCard {
         Column(Modifier.padding(vertical = 14.dp)) {
@@ -350,6 +353,37 @@ fun DialThemeCard(
                 onValueChange = onDialScale,
                 onValueChangeFinished = onDialScaleFinished,
                 valueRange = com.yogeshpaliyal.halo.data.Prefs.MIN_DIAL_SCALE..com.yogeshpaliyal.halo.data.Prefs.MAX_DIAL_SCALE,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.dial_opacity_title),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    "${(dialOpacity * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Text(
+                stringResource(R.string.dial_opacity_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+            Slider(
+                value = dialOpacity,
+                onValueChange = onDialOpacity,
+                onValueChangeFinished = onDialOpacityFinished,
+                valueRange = com.yogeshpaliyal.halo.data.Prefs.MIN_DIAL_OPACITY..com.yogeshpaliyal.halo.data.Prefs.MAX_DIAL_OPACITY,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
             Spacer(Modifier.height(14.dp))

@@ -216,7 +216,7 @@ class RadialMenuView(
         BubblePalette.refresh(context)
         DialColors.of(Prefs.dialTheme(context), Prefs.bubblePalette(context))
     }
-    private val bandAlpha = Color.alpha(theme.band)
+    private var bandAlpha = (Prefs.dialOpacity(context) * 255).toInt().coerceIn(64, 255)
     private val band = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -314,6 +314,12 @@ class RadialMenuView(
         edge.strokeWidth = dp(if (theme.edgeGlow) 2f else 1.5f)
         thumbText.textSize = dp(10f)
         offLine.strokeWidth = dp(2f)
+        invalidate()
+    }
+
+    /** Updates band opacity in place during live opacity slider dragging. */
+    fun setOpacity(opacity: Float) {
+        bandAlpha = (opacity.coerceIn(Prefs.MIN_DIAL_OPACITY, Prefs.MAX_DIAL_OPACITY) * 255).toInt().coerceIn(64, 255)
         invalidate()
     }
 

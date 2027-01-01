@@ -61,13 +61,16 @@ class AllAppsOverlay(
         DialColors.of(dialTheme, Prefs.bubblePalette(context))
     }
 
-    // Solid-enough surface for crisp legibility across every theme (fixes white-on-white Glass).
+    private val dialOpacity = Prefs.dialOpacity(context)
+    private val panelAlphaInt = (dialOpacity * 255).toInt().coerceIn(64, 255)
+
+    // Shared opacity with the Radial rings so the entire overlay feels cohesive.
     private val panelColor: Int = when (dialTheme) {
-        DialTheme.GLASS -> 0xF2F4F6FA.toInt()
-        DialTheme.DAYLIGHT -> 0xF7FFFFFF.toInt()
-        DialTheme.CLASSIC -> 0xF2181C24.toInt()
-        DialTheme.NEON -> 0xF20D0D16.toInt()
-        DialTheme.MATCH -> withAlpha(theme.band, 244)
+        DialTheme.GLASS -> withAlpha(0xF4F6FA, panelAlphaInt)
+        DialTheme.DAYLIGHT -> withAlpha(0xFFFFFF, panelAlphaInt)
+        DialTheme.CLASSIC -> withAlpha(0x181C24, panelAlphaInt)
+        DialTheme.NEON -> withAlpha(0x0D0D16, panelAlphaInt)
+        DialTheme.MATCH -> withAlpha(theme.band, panelAlphaInt)
     }
     private val opaquePanelColor = withAlpha(panelColor, 255)
     private val isLightPanel = ColorUtils.calculateLuminance(opaquePanelColor) > 0.55
@@ -246,7 +249,7 @@ class AllAppsOverlay(
             setOnScrollChangeListener { _, _, _, _, _ -> updateFadeVisuals() }
         }
 
-        val opaqueFadeColor = withAlpha(panelColor, 255)
+        val opaqueFadeColor = withAlpha(panelColor, Color.alpha(panelColor))
         val clearFadeColor = withAlpha(panelColor, 0)
         topFade = View(context).apply {
             background = GradientDrawable(

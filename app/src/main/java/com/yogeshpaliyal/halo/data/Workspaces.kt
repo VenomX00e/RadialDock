@@ -54,7 +54,7 @@ object Workspaces {
     const val PREFIX = "workspace:"
     const val ACTIVE_PREFIX = "active_split:"
     const val RECENT_SPLIT_TTL_MS = 60L * 60L * 1000L // 1 hour
-    private const val MAX_RECENT_SPLITS = 5
+    const val MAX_RECENT_SPLITS = 2
     private const val MAX = 20
     private const val MAX_LABEL = 36
     private const val LAUNCH_STAGGER_MS = 140L
@@ -69,7 +69,7 @@ object Workspaces {
         panes.map { it.packageName }.distinct().sorted().joinToString("+")
 
     fun recordRecentSplit(context: Context, panes: List<WorkspacePane>) {
-        if (panes.size < 2) return
+        if (panes.size < 2 || !DeviceUtils.hasShizukuPermission()) return
         val now = System.currentTimeMillis()
         val id = comboId(panes)
         val existing = loadRecentSplitsRaw(context)
@@ -85,12 +85,24 @@ object Workspaces {
     }
 
     fun recentSplits(context: Context, excludeComboId: String? = null): List<RecentSplit> {
+        if (!DeviceUtils.hasShizukuPermission()) return emptyList()
         val now = System.currentTimeMillis()
         val raw = loadRecentSplitsRaw(context)
         val fresh = raw.filter { now - it.lastSeenMs <= RECENT_SPLIT_TTL_MS }
             .sortedByDescending { it.lastSeenMs }
+            .take(MAX_RECENT_SPLITS)
         if (fresh.size != raw.size) writeRecentSplits(context, fresh)
         return if (excludeComboId == null) fresh else fresh.filterNot { it.id == excludeComboId }
+    }
+
+    /** Launches a 2-app combo in native split screen; falls back to freeform bounds for 3+ apps. */
+    fun launchRecentSplit(context: Context, workspace: Workspace): Boolean {
+        if (workspace.panes.size == 2) {
+            if (DockService.launchSplitPair(workspace.panes[0].packageName, workspace.panes[1].packageName)) {
+                return true
+            }
+        }
+        return launch(context, workspace)
     }
 
     fun getRecentSplit(context: Context, key: String): RecentSplit? {

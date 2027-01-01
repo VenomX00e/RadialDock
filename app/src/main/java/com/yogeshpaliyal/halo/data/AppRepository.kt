@@ -290,9 +290,9 @@ class AppRepository(context: Context) {
             val split = Workspaces.getRecentSplit(context, app.key)
             if (split != null) {
                 Workspaces.touchRecentSplit(context, app.key)
-                Workspaces.launch(context, split.workspace)
+                Workspaces.launchRecentSplit(context, split.workspace)
             } else {
-                Workspaces.lastActiveSplit?.let { Workspaces.launch(context, it) } ?: false
+                Workspaces.lastActiveSplit?.let { Workspaces.launchRecentSplit(context, it) } ?: false
             }
         } else {
             val mode = Prefs.effectiveLaunchMode(context, app.packageName)

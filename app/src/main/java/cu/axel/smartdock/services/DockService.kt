@@ -520,9 +520,11 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             val now = System.currentTimeMillis()
             if (now - lastSplitCheckMs >= 1200L) {
                 lastSplitCheckMs = now
-                val panes = captureVisibleWindows()
-                if (panes.size >= 2) {
-                    com.yogeshpaliyal.halo.data.Workspaces.recordRecentSplit(this, panes)
+                if (DeviceUtils.hasShizukuPermission()) {
+                    val panes = captureSplitWindows()
+                    if (panes.size >= 2) {
+                        com.yogeshpaliyal.halo.data.Workspaces.recordRecentSplit(this, panes)
+                    }
                 }
             }
         }
@@ -2717,6 +2719,131 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                     )
                 }
                 .sortedWith(compareBy({ it.left }, { it.top }))
+        }
+
+        /**
+         * Shizuku-only capture of real split-screen / multi-window tasks.
+         * Excludes fullscreen, freeform (floating), and PiP windows so floating apps
+         * are never mistaken for split-screen combos.
+         */
+        fun captureSplitWindows(): List<com.yogeshpaliyal.halo.data.WorkspacePane> {
+            val service = instance?.get() ?: return emptyList()
+            if (!DeviceUtils.hasShizukuPermission()) return emptyList()
+            val amw = service.activityManagerWrapper ?: return emptyList()
+            if (!amw.isAlive()) return emptyList()
+
+            val displayBounds = DeviceUtils.getDisplayBounds(service, Display.DEFAULT_DISPLAY)
+            val sw = displayBounds.width().coerceAtLeast(1).toFloat()
+            val sh = displayBounds.height().coerceAtLeast(1).toFloat()
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val homePackages = service.packageManager.queryIntentActivities(homeIntent, 0)
+                .mapTo(HashSet()) { it.activityInfo.packageName }
+
+            val tasks = runCatching { amw.getRunningTasks(20) }.getOrNull().orEmpty()
+            val getWindowingMode = runCatching {
+                ActivityManager.RunningTaskInfo::class.java.getMethod("getWindowingMode")
+            }.getOrNull() ?: return emptyList()
+            val isVisibleField = runCatching {
+                ActivityManager.RunningTaskInfo::class.java.getField("isVisible")
+            }.getOrNull()
+            val configField = runCatching {
+                ActivityManager.RunningTaskInfo::class.java.getField("configuration")
+            }.getOrNull()
+
+            val byPkg = LinkedHashMap<String, android.graphics.Rect>()
+            for (task in tasks) {
+                val visible = runCatching {
+                    (isVisibleField?.getBoolean(task) ?: task.isRunning)
+                }.getOrDefault(false)
+                if (!visible) continue
+
+                val mode = runCatching { getWindowingMode.invoke(task) as Int }.getOrDefault(0)
+                // Only real split-screen / multi-window modes: 3 (primary), 4 (secondary), 6 (multi-window).
+                // Explicitly excludes fullscreen (1), PiP (2), and freeform/floating (5).
+                if (mode != 3 && mode != 4 && mode != 6) continue
+
+                val pkg = task.topActivity?.packageName ?: task.baseActivity?.packageName ?: continue
+                if (pkg.isEmpty() || pkg == service.packageName || pkg == "com.android.systemui" || pkg in homePackages) {
+                    continue
+                }
+                if (service.packageManager.getLaunchIntentForPackage(pkg) == null) continue
+
+                val rawBounds = runCatching {
+                    val cfg = configField?.get(task) ?: task.javaClass.getMethod("getConfiguration").invoke(task)
+                    val winCfg = cfg?.javaClass?.getField("windowConfiguration")?.get(cfg)
+                        ?: cfg?.javaClass?.getMethod("getWindowConfiguration")?.invoke(cfg)
+                    winCfg?.javaClass?.getMethod("getBounds")?.invoke(winCfg) as? android.graphics.Rect
+                }.getOrNull() ?: continue
+
+                val clamped = android.graphics.Rect(
+                    rawBounds.left.coerceIn(0, displayBounds.width()),
+                    rawBounds.top.coerceIn(0, displayBounds.height()),
+                    rawBounds.right.coerceIn(0, displayBounds.width()),
+                    rawBounds.bottom.coerceIn(0, displayBounds.height()),
+                )
+                // Skip tiny windows or full-screen-sized windows mistakenly marked multi-window.
+                if (clamped.width() < sw * 0.15f || clamped.height() < sh * 0.15f) continue
+                if (clamped.width() > sw * 0.94f && clamped.height() > sh * 0.94f) continue
+
+                val prev = byPkg[pkg]
+                if (prev == null || clamped.width() * clamped.height() > prev.width() * prev.height()) {
+                    byPkg[pkg] = clamped
+                }
+            }
+            if (byPkg.size < 2) return emptyList()
+
+            // Verify panes don't heavily overlap (filters floating windows if an OEM misreports mode 6).
+            val entries = byPkg.entries.toList()
+            for (i in entries.indices) {
+                for (j in i + 1 until entries.size) {
+                    val a = entries[i].value
+                    val b = entries[j].value
+                    val inter = android.graphics.Rect()
+                    if (inter.setIntersect(a, b)) {
+                        val interArea = inter.width().toFloat() * inter.height().toFloat()
+                        val minArea = minOf(
+                            a.width().toFloat() * a.height().toFloat(),
+                            b.width().toFloat() * b.height().toFloat(),
+                        ).coerceAtLeast(1f)
+                        if (interArea / minArea > 0.35f) return emptyList()
+                    }
+                }
+            }
+
+            return entries
+                .map { (pkg, r) ->
+                    com.yogeshpaliyal.halo.data.WorkspacePane(
+                        packageName = pkg,
+                        left = (r.left / sw).coerceIn(0f, 1f),
+                        top = (r.top / sh).coerceIn(0f, 1f),
+                        right = (r.right / sw).coerceIn(0f, 1f),
+                        bottom = (r.bottom / sh).coerceIn(0f, 1f),
+                    )
+                }
+                .sortedWith(compareBy({ it.left }, { it.top }))
+        }
+
+        /** Attempts to open two apps in native Android split screen via accessibility split toggle. */
+        fun launchSplitPair(pkg1: String, pkg2: String): Boolean {
+            val service = instance?.get() ?: return false
+            val pm = service.packageManager
+            val first = pm.getLaunchIntentForPackage(pkg1)?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            } ?: return false
+            val second = pm.getLaunchIntentForPackage(pkg2)?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
+            } ?: return false
+            val handler = Handler(Looper.getMainLooper())
+            return runCatching {
+                service.startActivity(first)
+                handler.postDelayed({
+                    runCatching { service.performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN) }
+                }, 260L)
+                handler.postDelayed({
+                    runCatching { service.startActivity(second) }
+                }, 600L)
+                true
+            }.getOrDefault(false)
         }
     }
 }

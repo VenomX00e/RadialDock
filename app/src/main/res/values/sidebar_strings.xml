@@ -119,10 +119,12 @@
     <string name="ring_fill_recents_title">Fill empty slots with Recents</string>
     <string name="ring_fill_recents_body">Unused slots show your most recently used apps automatically.</string>
     <string name="ring_active_split_title">Recent split-screen combos</string>
-    <string name="ring_active_split_body">Remember split-screen groups for 1 hour after last use and hide the one currently open.</string>
+    <string name="ring_active_split_body">Requires Shizuku. Shows up to 2 recent split-screen combos for 1 hour and ignores floating windows.</string>
     <string name="ring_picker_title">Ring %1$d apps</string>
     <string name="ring_full_toast">Ring %1$d is full. Pick another ring or remove an app first.</string>
     <string name="dial_size_slider_body">Scale rings, icons, and sliders together. Auto-fits to stay on screen.</string>
+    <string name="dial_opacity_title">Rings &amp; app list opacity</string>
+    <string name="dial_opacity_body">Adjust background opacity for the rings, sliders, and All apps panel together.</string>
 
     <!-- All apps quick action & drawer -->
     <string name="action_all_apps">All apps</string>

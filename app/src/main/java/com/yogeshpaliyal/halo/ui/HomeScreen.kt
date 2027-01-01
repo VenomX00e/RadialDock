@@ -192,6 +192,7 @@ fun HomeScreen() {
     var dialTheme by remember { mutableStateOf(Prefs.dialTheme(context)) }
     var iconShape by remember { mutableStateOf(Prefs.iconShape(context)) }
     var dialScale by remember { mutableFloatStateOf(Prefs.dialScale(context)) }
+    var dialOpacity by remember { mutableFloatStateOf(Prefs.dialOpacity(context)) }
     var themedIcons by remember { mutableStateOf(Prefs.themedIcons(context)) }
     var accessory by remember { mutableStateOf(Prefs.bubbleAccessory(context)) }
     val switches = remember(resumeTick) { Prefs.switchCount(context) }
@@ -642,6 +643,13 @@ fun HomeScreen() {
                                             RadialHost.previewScale(it)
                                         },
                                         onDialScaleFinished = { RadialHost.endPreview() },
+                                        dialOpacity = dialOpacity,
+                                        onDialOpacity = {
+                                            dialOpacity = it
+                                            Prefs.setDialOpacity(context, it)
+                                            RadialHost.previewOpacity(it)
+                                        },
+                                        onDialOpacityFinished = { RadialHost.endPreview() },
                                     )
                                 }
                             }

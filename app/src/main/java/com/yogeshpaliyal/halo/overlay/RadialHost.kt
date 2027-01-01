@@ -543,8 +543,8 @@ class RadialHost(private val context: Context) {
         val showRecentsGlobal = Prefs.showRecents(context)
         val maxRecentsSetting = Prefs.recentCount(context)
 
-        val anySplitRing = configs.any { it.showActiveSplit }
-        val splitPanes = if (anySplitRing) DockService.captureVisibleWindows() else emptyList()
+        val anySplitRing = configs.any { it.showActiveSplit } && DeviceUtils.hasShizukuPermission()
+        val splitPanes = if (anySplitRing) DockService.captureSplitWindows() else emptyList()
         if (splitPanes.size >= 2) {
             Workspaces.recordRecentSplit(context, splitPanes)
         }
@@ -1217,6 +1217,14 @@ class RadialHost(private val context: Context) {
         fun previewScale(scale: Float) {
             val host = instance ?: return
             host.main.post { host.updatePreviewScale(scale) }
+        }
+
+        fun previewOpacity(opacity: Float) {
+            val host = instance ?: return
+            host.main.post {
+                host.updatePreviewScale(Prefs.dialScale(host.context))
+                host.previewView?.setOpacity(opacity)
+            }
         }
 
         fun endPreview(immediate: Boolean = false) {
