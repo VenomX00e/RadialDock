@@ -37,6 +37,7 @@ import cu.axel.smartdock.dialogs.DockLayoutDialog
 import cu.axel.smartdock.dialogs.DonateDialog
 import cu.axel.smartdock.dialogs.NotificationPermissionDialog
 import cu.axel.smartdock.fragments.PreferencesFragment
+import com.yogeshpaliyal.halo.overlay.SystemControls
 import cu.axel.smartdock.fragments.RadialTheme
 import cu.axel.smartdock.services.NotificationService
 import cu.axel.smartdock.utils.ColorUtils
@@ -56,6 +57,7 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
     private lateinit var recentAppsBtn: MaterialButton
     private lateinit var secureBtn: MaterialButton
     private lateinit var shizukuBtn: MaterialButton
+    private lateinit var writeSettingsBtn: MaterialButton
     private lateinit var dockHeroBanner: ComposeView
     private val dockEnabledState = mutableStateOf(true)
     private val serviceActiveState = mutableStateOf(true)
@@ -355,6 +357,7 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
         recentAppsBtn = view.findViewById(R.id.btn_manage_recent_apps)
         secureBtn = view.findViewById(R.id.btn_manage_secure)
         shizukuBtn = view.findViewById(R.id.btn_grant_shizuku)
+        writeSettingsBtn = view.findViewById(R.id.btn_manage_write_settings)
         builder.setView(view)
         permissionsDialog = builder.create()
         overlayBtn.setOnClickListener {
@@ -400,6 +403,14 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
                 hasShizukuPermission
             )
         }
+        writeSettingsBtn.setOnClickListener {
+            showPermissionInfoDialog(
+                R.string.modify_system_settings,
+                R.string.modify_system_settings_desc,
+                ::requestWriteSettingsPermission,
+                SystemControls.canWriteBrightness(this)
+            )
+        }
         requiredBtn.setOnClickListener { viewSwitcher.showPrevious() }
         optionalBtn.setOnClickListener { viewSwitcher.showNext() }
         updatePermissionsStatus()
@@ -416,6 +427,10 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
 
     private fun requestRecentAppsPermission() {
         startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+    }
+
+    private fun requestWriteSettingsPermission() {
+        startActivity(SystemControls.writeSettingsIntent(this))
     }
 
     private fun requestShizukuPermission() {
@@ -447,7 +462,7 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
             recentAppsBtn.iconTint =
                 ColorStateList.valueOf(ColorUtils.getThemeColors(this, false)[0])
         }
-        if (DeviceUtils.isServiceRunning(this, NotificationService::class.java)) {
+        if (DeviceUtils.isServiceRunning(this, NotificationService::class.java) || DeviceUtils.hasNotificationAccess(this)) {
             notificationsBtn.setIconResource(R.drawable.ic_settings)
             notificationsBtn.iconTint =
                 ColorStateList.valueOf(ColorUtils.getThemeColors(this, false)[0])
@@ -472,6 +487,13 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
         if (hasShizukuPermission) {
             shizukuBtn.setIconResource(R.drawable.ic_granted)
             shizukuBtn.iconTint = ColorStateList.valueOf(ColorUtils.getThemeColors(this, false)[0])
+        }
+        if (SystemControls.canWriteBrightness(this)) {
+            writeSettingsBtn.setIconResource(R.drawable.ic_granted)
+            writeSettingsBtn.iconTint = ColorStateList.valueOf(ColorUtils.getThemeColors(this, false)[0])
+        } else {
+            writeSettingsBtn.setIconResource(R.drawable.ic_alert)
+            writeSettingsBtn.iconTint = ColorStateList.valueOf(ColorUtils.getThemeColors(this, false)[2])
         }
     }
 

@@ -1105,7 +1105,11 @@ class RadialHost(private val context: Context) {
             if (action == SidebarSlideAction.OFF) return false
             slideAction = action
             val density = ctx.resources.displayMetrics.density
-            slideDragRangePx = (params.height * 1.15f).coerceAtLeast(160f * density)
+            slideDragRangePx = if (action == SidebarSlideAction.MUSIC_SCRUB) {
+                (params.height * 1.15f).coerceAtLeast(160f * density)
+            } else {
+                (params.height * 1.55f).coerceAtLeast(220f * density)
+            }
             slideMediaSession = null
             when (action) {
                 SidebarSlideAction.OFF -> return false

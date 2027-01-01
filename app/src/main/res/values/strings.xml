@@ -27,7 +27,9 @@
     <string name="recent_apps">Recent apps</string>
     <string name="recent_apps_desc">Allows to display recent apps on the dock</string>
     <string name="notification_access">Notification access</string>
-    <string name="notification_access_desc">Used to display notifications. If you get an error about <b>Restricted setting</b> click the Help button below</string>
+    <string name="notification_access_desc">Used to display notifications, notification badges, and music scrub / media controls on the Side bar. If you get an error about <b>Restricted setting</b> click the Help button below</string>
+    <string name="modify_system_settings">Modify system settings</string>
+    <string name="modify_system_settings_desc">Allows the Radial dial and Side bar brightness slider to adjust screen brightness</string>
     <string name="storage">Storage</string>
     <string name="storage_desc">Used to change the menu icon and event sounds</string>
     <string name="overlays_in_settings">Allow overlays on Settings</string>
