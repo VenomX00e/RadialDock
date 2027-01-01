@@ -2845,5 +2845,33 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                 true
             }.getOrDefault(false)
         }
+
+        /** Reloads Dock visuals, pinned/favorite lists, desktop pins, and Radial overlays after backup restore. */
+        fun reloadAfterRestore() {
+            val service = instance?.get() ?: return
+            Handler(Looper.getMainLooper()).post {
+                runCatching { service.applyTheme() }
+                runCatching { service.updateDockShape() }
+                runCatching { service.updateDockHeight() }
+                runCatching { service.updateDockTrigger() }
+                runCatching { service.updateActivationMethod() }
+                runCatching { service.updateHandlePosition() }
+                runCatching { service.updateCorners() }
+                runCatching { service.updateNavigationBar() }
+                runCatching { service.updateQuickSettings() }
+                runCatching { service.updateMenuIcon() }
+                runCatching { service.loadPinnedApps() }
+                runCatching { service.loadFavoriteApps() }
+                runCatching { service.updateRunningTasks(true) }
+                runCatching { service.updateAppMenu(true) }
+                runCatching {
+                    service.sendBroadcast(
+                        Intent(DOCK_SERVICE_ACTION)
+                            .setPackage(service.packageName)
+                            .putExtra("action", DESKTOP_APP_PINNED),
+                    )
+                }
+            }
+        }
     }
 }

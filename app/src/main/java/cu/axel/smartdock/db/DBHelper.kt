@@ -52,6 +52,62 @@ class DBHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null
         return mode
     }
 
+    fun getAllLaunchModes(): Map<String, String> {
+        val modes = LinkedHashMap<String, String>()
+        try {
+            val db = readableDatabase
+            db.query(
+                LaunchModesTable.TABLE_NAME,
+                arrayOf(LaunchModesTable.COLUMN_PACKAGE_NAME, LaunchModesTable.COLUMN_LAUNCH_MODE),
+                null, null, null, null, null,
+            ).use { cursor ->
+                val pkgIdx = cursor.getColumnIndex(LaunchModesTable.COLUMN_PACKAGE_NAME)
+                val modeIdx = cursor.getColumnIndex(LaunchModesTable.COLUMN_LAUNCH_MODE)
+                if (pkgIdx >= 0 && modeIdx >= 0) {
+                    while (cursor.moveToNext()) {
+                        val pkg = cursor.getString(pkgIdx)
+                        val mode = cursor.getString(modeIdx)
+                        if (!pkg.isNullOrBlank() && !mode.isNullOrBlank()) {
+                            modes[pkg] = mode
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return modes
+    }
+
+    fun saveLaunchModes(modes: Map<String, String>) {
+        if (modes.isEmpty()) return
+        try {
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                for ((pkg, mode) in modes) {
+                    if (pkg.isBlank() || mode.isBlank()) continue
+                    val values = ContentValues().apply {
+                        put(LaunchModesTable.COLUMN_PACKAGE_NAME, pkg)
+                        put(LaunchModesTable.COLUMN_LAUNCH_MODE, mode)
+                    }
+                    val updated = db.update(
+                        LaunchModesTable.TABLE_NAME,
+                        values,
+                        "${LaunchModesTable.COLUMN_PACKAGE_NAME} = ?",
+                        arrayOf(pkg),
+                    )
+                    if (updated == 0) {
+                        db.insert(LaunchModesTable.TABLE_NAME, null, values)
+                    }
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     companion object {
         private const val DATABASE_VERSION = 1
         private const val DATABASE_NAME = "smartdock.db"

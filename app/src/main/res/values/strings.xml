@@ -241,10 +241,24 @@
     <string name="reboot_required_text">A reboot is required for changes to take effect. Do you want to reboot now?</string>
 
     <string name="backup_restore">Backup and restore</string>
-    <string name="backup_preferences">Backup preferences</string>
-    <string name="restore_preferences">Restore preferences</string>
-    <string name="preferences_saved">Preferences saved</string>
-    <string name="preferences_restored">Preferences restored</string>
+    <string name="backup_preferences">Backup settings &amp; data</string>
+    <string name="restore_preferences">Restore from backup</string>
+    <string name="preferences_saved">Backup saved</string>
+    <string name="preferences_restored">Backup restored</string>
+    <string name="backup_failed">Backup failed: %1$s</string>
+    <string name="restore_failed">Restore failed: %1$s</string>
+    <string name="restore_invalid">Couldn\'t read this backup file</string>
+    <string name="restore_restored_skipped">Backup restored (%1$d uninstalled apps skipped)</string>
+    <string name="backup_choose_sections">What to back up</string>
+    <string name="restore_confirm_title">Restore backup</string>
+    <string name="restore_continue">Restore</string>
+    <string name="backup_continue">Save backup</string>
+    <string name="backup_section_dock">Dock settings &amp; launch modes</string>
+    <string name="backup_section_radial">Radial, Bubble &amp; Side bar</string>
+    <string name="backup_section_pinned">Pinned apps (Dock, menu, desktop)</string>
+    <string name="backup_section_layouts">Saved layouts, folders &amp; shortcuts</string>
+    <string name="restore_skip_uninstalled">Skip uninstalled apps</string>
+    <string name="restore_legacy_note">Legacy .sdp backup — only basic settings can be restored.</string>
 
     <string name="development_tools">Development tools</string>
     <string name="scale_factor_title">Standard window scale factor</string>

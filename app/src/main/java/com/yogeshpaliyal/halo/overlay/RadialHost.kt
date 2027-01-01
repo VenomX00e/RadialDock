@@ -1553,5 +1553,16 @@ class RadialHost(private val context: Context) {
                 if (immediate) host.removePreview(animate = false) else host.scheduleEndPreview()
             }
         }
+
+        fun reloadAfterRestore() {
+            val host = instance ?: return
+            host.main.post {
+                host.stopInternal()
+                if (Prefs.enabled(host.context) && Prefs.serviceActive(host.context)) {
+                    host.startInternal()
+                    host.syncTriggers()
+                }
+            }
+        }
     }
 }
