@@ -73,6 +73,8 @@ class RadialMenuView(
      * clamped automatically when the dial would exceed the screen.
      */
     private var scale: Float = 1f,
+    private var iconDp: Float = Prefs.DEFAULT_DIAL_ICON_DP,
+    private var ringGapDp: Float = Prefs.DEFAULT_DIAL_RING_GAP_DP,
 ) : View(context) {
 
     /** [angles] is set for an open folder: its apps sit on a short arc instead of evenly spread. */
@@ -84,7 +86,10 @@ class RadialMenuView(
     /** Unscaled: text, the snooze button and on-screen margins. */
     private fun px(v: Float) = v * density
 
-    private var iconSize = dp(ICON_DP)
+    private val ringStepDp: Float get() = iconDp + BAND_PAD_DP + ringGapDp
+    private val sliderGapDp: Float get() = (iconDp + BAND_PAD_DP) / 2f + SLIDER_EDGE_GAP_DP
+
+    private var iconSize = dp(iconDp)
     private val deadZone = px(52f)
     private val span = SPAN_DEG
     /** Direction the half-rings open towards: left when docked right, right when docked left. */
@@ -101,10 +106,10 @@ class RadialMenuView(
 
     private fun buildBaseRings(): List<Ring> = if (nonEmptyRings.size == 1) {
         val only = nonEmptyRings.first()
-        val r = if (only.any { it.isFolder }) dp(INNER_DP) else dp(soloRingDp(only.size))
+        val r = if (only.any { it.isFolder }) dp(INNER_DP) else dp(soloRingDp(only.size, iconDp))
         listOf(Ring(only, r))
     } else {
-        nonEmptyRings.mapIndexed { i, items -> Ring(items, dp(INNER_DP + i * RING_STEP_DP)) }
+        nonEmptyRings.mapIndexed { i, items -> Ring(items, dp(INNER_DP + i * ringStepDp)) }
     }
 
     private var baseRings: List<Ring> = buildBaseRings()
@@ -116,7 +121,7 @@ class RadialMenuView(
         var maxR = list.lastOrNull()?.radius ?: 0f
         list.forEachIndexed { i, ring ->
             if (ring.items.any { it.isFolder && it.children.isNotEmpty() }) {
-                maxR = maxOf(maxR, dp(INNER_DP + (i + 1) * RING_STEP_DP))
+                maxR = maxOf(maxR, dp(INNER_DP + (i + 1) * ringStepDp))
             }
         }
         return maxR
@@ -140,9 +145,9 @@ class RadialMenuView(
 
     private var sliderTrack = dp(SLIDER_TRACK_DP)
     /** Sliders' radius with room for an open folder's apps; also used to keep the menu on screen. */
-    private var sliderRadiusMax = (if (extent > 0f) extent else dp(INNER_DP)) + dp(SLIDER_GAP_DP)
+    private var sliderRadiusMax = (if (extent > 0f) extent else dp(INNER_DP)) + dp(sliderGapDp)
     /** Sliders' radius at rest (outside the outermost visible ring). */
-    private var sliderRadiusRest = (if (maxBaseRadius > 0f) maxBaseRadius else dp(INNER_DP)) + dp(SLIDER_GAP_DP)
+    private var sliderRadiusRest = (if (maxBaseRadius > 0f) maxBaseRadius else dp(INNER_DP)) + dp(sliderGapDp)
     /** Where the sliders are now: they glide out of the way while a folder's apps fan out. */
     private val sliderRadius: Float
         get() = if (openFolder == null) sliderRadiusRest
@@ -296,26 +301,42 @@ class RadialMenuView(
         invalidate()
     }
 
-    /** Updates dial scale and vertical anchor in place during live size slider dragging. */
-    fun setScale(newScale: Float, newCenterY: Float = anchorScreenY) {
-        if (kotlin.math.abs(newScale - scale) < 0.001f && kotlin.math.abs(newCenterY - anchorScreenY) < 0.5f) return
+    /** Updates dial scale, icon size, ring gap, and vertical anchor in place during live preview. */
+    fun setGeometry(
+        newScale: Float,
+        newIconDp: Float = iconDp,
+        newRingGapDp: Float = ringGapDp,
+        newCenterY: Float = anchorScreenY,
+    ) {
+        if (
+            kotlin.math.abs(newScale - scale) < 0.001f &&
+            kotlin.math.abs(newIconDp - iconDp) < 0.05f &&
+            kotlin.math.abs(newRingGapDp - ringGapDp) < 0.05f &&
+            kotlin.math.abs(newCenterY - anchorScreenY) < 0.5f
+        ) return
         scale = newScale
+        iconDp = newIconDp.coerceIn(Prefs.MIN_DIAL_ICON_DP, Prefs.MAX_DIAL_ICON_DP)
+        ringGapDp = newRingGapDp.coerceIn(Prefs.MIN_DIAL_RING_GAP_DP, Prefs.MAX_DIAL_RING_GAP_DP)
         anchorScreenY = newCenterY
-        iconSize = dp(ICON_DP)
+        iconSize = dp(iconDp)
         baseRings = buildBaseRings()
         rings = baseRings
         maxBaseRadius = baseRings.lastOrNull()?.radius ?: 0f
         extent = computeExtent(baseRings)
         sliderTrack = dp(SLIDER_TRACK_DP)
-        sliderRadiusMax = (if (extent > 0f) extent else dp(INNER_DP)) + dp(SLIDER_GAP_DP)
-        sliderRadiusRest = (if (maxBaseRadius > 0f) maxBaseRadius else dp(INNER_DP)) + dp(SLIDER_GAP_DP)
+        sliderRadiusMax = (if (extent > 0f) extent else dp(INNER_DP)) + dp(sliderGapDp)
+        sliderRadiusRest = (if (maxBaseRadius > 0f) maxBaseRadius else dp(INNER_DP)) + dp(sliderGapDp)
         sliderIconSize = dp(18f)
-        band.strokeWidth = iconSize + dp(18f)
+        band.strokeWidth = iconSize + dp(BAND_PAD_DP)
         edge.strokeWidth = dp(if (theme.edgeGlow) 2f else 1.5f)
         thumbText.textSize = dp(10f)
         offLine.strokeWidth = dp(2f)
         invalidate()
     }
+
+    /** Updates dial scale and vertical anchor in place during live size slider dragging. */
+    fun setScale(newScale: Float, newCenterY: Float = anchorScreenY) =
+        setGeometry(newScale, iconDp, ringGapDp, newCenterY)
 
     /** Updates band opacity in place during live opacity slider dragging. */
     fun setOpacity(opacity: Float) {
@@ -659,7 +680,7 @@ class RadialMenuView(
         val folder = parent.items.getOrNull(slot)?.takeIf { it.isFolder && it.children.isNotEmpty() } ?: return
         removeCallbacks(openFolderLater)
         if (openFolder?.key == folder.key) return
-        val outerR = dp(INNER_DP + (ringIndex + 1) * RING_STEP_DP)
+        val outerR = dp(INNER_DP + (ringIndex + 1) * ringStepDp)
         val n = folder.children.size
         val step = Math.toDegrees(((iconSize + dp(16f)) / outerR).toDouble()).toFloat()
         val total = (n - 1) * step
@@ -1261,17 +1282,16 @@ class RadialMenuView(
 
     companion object {
         private const val INNER_DP = 122f
-        private const val RING_STEP_DP = 86f
-        private const val ICON_DP = 46f
+        private const val BAND_PAD_DP = 18f
         /** Matches the dial's [span]; used to fit a ring's icons side by side. */
         private const val SPAN_DEG = 160f
         /** Space between neighbouring icons on a ring. */
         private const val ICON_GAP_DP = 12f
         private const val FOLDER_DWELL_MS = 280L
         private const val ALL_APPS_DWELL_MS = 1000L
-        /** Slider arcs: track thickness, and distance from the outermost ring's centre line. */
+        /** Slider arcs: track thickness, and empty space from the outermost band edge to the slider center line. */
         private const val SLIDER_TRACK_DP = 30f
-        private const val SLIDER_GAP_DP = 58f
+        private const val SLIDER_EDGE_GAP_DP = 26f
         /** Half the gap between the two sliders, as a share of the dial's span. */
         private const val SLIDER_SPLIT = 0.02f
         /** How far past either tip a finger still grabs a slider, as a share of the span. */
@@ -1294,8 +1314,8 @@ class RadialMenuView(
          * Radius of the only ring when only one ring is shown: the inner ring, or further out
          * if [count] icons wouldn't fit on it without overlapping.
          */
-        private fun soloRingDp(count: Int): Float =
-            maxOf(INNER_DP, count * (ICON_DP + ICON_GAP_DP) / Math.toRadians(SPAN_DEG.toDouble()).toFloat())
+        private fun soloRingDp(count: Int, iconDp: Float = Prefs.DEFAULT_DIAL_ICON_DP): Float =
+            maxOf(INNER_DP, count * (iconDp + ICON_GAP_DP) / Math.toRadians(SPAN_DEG.toDouble()).toFloat())
 
         /** How far the menu reaches above and below its centre, in px. */
         fun halfExtentPx(
@@ -1304,15 +1324,19 @@ class RadialMenuView(
             soloCount: Int = Prefs.MAX_RECENTS,
             hasSliders: Boolean = true,
             scale: Float = 1f,
+            iconDp: Float = Prefs.DEFAULT_DIAL_ICON_DP,
+            ringGapDp: Float = Prefs.DEFAULT_DIAL_RING_GAP_DP,
         ): Float {
+            val stepDp = iconDp + BAND_PAD_DP + ringGapDp
+            val sliderGapDp = (iconDp + BAND_PAD_DP) / 2f + SLIDER_EDGE_GAP_DP
             val outer = when {
                 ringCount <= 0 -> 0f
-                ringCount == 1 -> soloRingDp(soloCount)
-                else -> INNER_DP + (ringCount - 1) * RING_STEP_DP
+                ringCount == 1 -> soloRingDp(soloCount, iconDp)
+                else -> INNER_DP + (ringCount - 1) * stepDp
             }
             // The brightness and volume sliders sit outside the outermost ring.
-            val slider = (if (outer > 0f) outer else INNER_DP) + SLIDER_GAP_DP + SLIDER_TRACK_DP
-            return maxOf(outer + ICON_DP, if (hasSliders) slider else 0f) * scale * context.resources.displayMetrics.density
+            val slider = (if (outer > 0f) outer else INNER_DP) + sliderGapDp + SLIDER_TRACK_DP
+            return maxOf(outer + iconDp, if (hasSliders) slider else 0f) * scale * context.resources.displayMetrics.density
         }
     }
 }

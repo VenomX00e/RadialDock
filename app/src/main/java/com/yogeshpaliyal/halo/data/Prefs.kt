@@ -48,10 +48,18 @@ object Prefs {
     const val KEY_RINGS = "radial_rings"
     private const val KEY_DIAL_SCALE = "radial_dial_scale"
     private const val KEY_DIAL_OPACITY = "radial_dial_opacity"
+    private const val KEY_DIAL_ICON_DP = "radial_dial_icon_dp"
+    private const val KEY_DIAL_RING_GAP_DP = "radial_dial_ring_gap_dp"
     const val MIN_DIAL_SCALE = 0.5f
     const val MAX_DIAL_SCALE = 1.35f
     const val MIN_DIAL_OPACITY = 0.25f
     const val MAX_DIAL_OPACITY = 1.0f
+    const val MIN_DIAL_ICON_DP = 32f
+    const val MAX_DIAL_ICON_DP = 64f
+    const val DEFAULT_DIAL_ICON_DP = 46f
+    const val MIN_DIAL_RING_GAP_DP = 4f
+    const val MAX_DIAL_RING_GAP_DP = 48f
+    const val DEFAULT_DIAL_RING_GAP_DP = 22f
     const val KEY_BUBBLE_PALETTE = "radial_bubble_palette"
     const val KEY_BUBBLE_CHARACTER = "radial_bubble_character"
     const val KEY_BUBBLE_ANIMATIONS = "radial_bubble_animations"
@@ -264,6 +272,20 @@ object Prefs {
 
     fun setDialOpacity(context: Context, opacity: Float) =
         sp(context).edit { putFloat(KEY_DIAL_OPACITY, opacity.coerceIn(MIN_DIAL_OPACITY, MAX_DIAL_OPACITY)) }
+
+    /** App icon size on the dial rings, in dp (32..64, default 46). */
+    fun dialIconDp(context: Context): Float =
+        sp(context).getFloat(KEY_DIAL_ICON_DP, DEFAULT_DIAL_ICON_DP).coerceIn(MIN_DIAL_ICON_DP, MAX_DIAL_ICON_DP)
+
+    fun setDialIconDp(context: Context, dp: Float) =
+        sp(context).edit { putFloat(KEY_DIAL_ICON_DP, dp.coerceIn(MIN_DIAL_ICON_DP, MAX_DIAL_ICON_DP)) }
+
+    /** Empty visual gap between two neighbouring ring bands, in dp (4..48, default 22). */
+    fun dialRingGapDp(context: Context): Float =
+        sp(context).getFloat(KEY_DIAL_RING_GAP_DP, DEFAULT_DIAL_RING_GAP_DP).coerceIn(MIN_DIAL_RING_GAP_DP, MAX_DIAL_RING_GAP_DP)
+
+    fun setDialRingGapDp(context: Context, dp: Float) =
+        sp(context).edit { putFloat(KEY_DIAL_RING_GAP_DP, dp.coerceIn(MIN_DIAL_RING_GAP_DP, MAX_DIAL_RING_GAP_DP)) }
 
     fun bubblePalette(context: Context): BubblePalette =
         sp(context).getString(KEY_BUBBLE_PALETTE, null)

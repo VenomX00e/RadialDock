@@ -56,6 +56,9 @@ class RadialHost(private val context: Context) {
     private var allAppsOwnerBar: SidebarDock? = null
     private var previewView: RadialMenuView? = null
     private var previewFullHalf = 0f
+    private var previewExtentRings = 0
+    private var previewSoloCount = 0
+    private var previewHasSliders = true
     private var previewRequestedY = 0f
     private val endPreviewRunnable = Runnable { removePreview() }
     private var bubbleSize = 0
@@ -456,11 +459,15 @@ class RadialHost(private val context: Context) {
 
         val showBrightness = Prefs.brightnessSlider(context)
         val showVolume = Prefs.volumeSlider(context)
+        val iconDp = Prefs.dialIconDp(context)
+        val ringGapDp = Prefs.dialRingGapDp(context)
         val fullHalf = RadialMenuView.halfExtentPx(
             context = context,
             ringCount = extentRings,
             soloCount = soloCount,
             hasSliders = showBrightness || showVolume,
+            iconDp = iconDp,
+            ringGapDp = ringGapDp,
         )
         val screen = screenSize()
         val screenH = screen.y
@@ -497,6 +504,8 @@ class RadialHost(private val context: Context) {
             volumeOnTop = Prefs.volumeOnTop(context),
             bottomInset = bottom,
             scale = scale,
+            iconDp = iconDp,
+            ringGapDp = ringGapDp,
         )
         val menuParams = overlayParams(
             screen.x,
@@ -651,23 +660,36 @@ class RadialHost(private val context: Context) {
         }
     }
 
-    private fun updatePreviewScale(requestedScale: Float) {
+    private fun updatePreviewScale(
+        requestedScale: Float,
+        requestedIconDp: Float = Prefs.dialIconDp(context),
+        requestedRingGapDp: Float = Prefs.dialRingGapDp(context),
+    ) {
         main.removeCallbacks(endPreviewRunnable)
         val screen = screenSize()
         val (top, bottom) = safeInsets()
         val existing = previewView
         if (existing != null && existing.isAttachedToWindow) {
-            val fit = if (previewFullHalf > 0f) {
-                minOf((screen.y - top - bottom) / (2f * previewFullHalf), (screen.x - bubbleSize / 2f) / previewFullHalf)
+            val fullHalf = RadialMenuView.halfExtentPx(
+                context = context,
+                ringCount = previewExtentRings,
+                soloCount = previewSoloCount,
+                hasSliders = previewHasSliders,
+                iconDp = requestedIconDp,
+                ringGapDp = requestedRingGapDp,
+            )
+            previewFullHalf = fullHalf
+            val fit = if (fullHalf > 0f) {
+                minOf((screen.y - top - bottom) / (2f * fullHalf), (screen.x - bubbleSize / 2f) / fullHalf)
             } else {
                 1f
             }
             val scale = minOf(requestedScale, fit).coerceIn(MIN_DIAL_SCALE, Prefs.MAX_DIAL_SCALE)
-            val half = previewFullHalf * scale
+            val half = fullHalf * scale
             val lo = top + half
             val hi = screen.y - bottom - half
             val centerY = if (lo <= hi) previewRequestedY.coerceIn(lo, hi) else (top + screen.y - bottom) / 2f
-            existing.setScale(scale, centerY)
+            existing.setGeometry(scale, requestedIconDp, requestedRingGapDp, centerY)
             return
         }
         removeMenu(animate = false)
@@ -678,11 +700,14 @@ class RadialHost(private val context: Context) {
         val (ringItems, extentRings, soloCount) = buildRingData()
         val showBrightness = Prefs.brightnessSlider(context)
         val showVolume = Prefs.volumeSlider(context)
+        val hasSliders = showBrightness || showVolume
         val fullHalf = RadialMenuView.halfExtentPx(
             context = context,
             ringCount = extentRings,
             soloCount = soloCount,
-            hasSliders = showBrightness || showVolume,
+            hasSliders = hasSliders,
+            iconDp = requestedIconDp,
+            ringGapDp = requestedRingGapDp,
         )
         val fit = if (fullHalf > 0f) {
             minOf((screen.y - top - bottom) / (2f * fullHalf), (screen.x - bubbleSize / 2f) / fullHalf)
@@ -707,6 +732,8 @@ class RadialHost(private val context: Context) {
             volumeOnTop = Prefs.volumeOnTop(context),
             bottomInset = bottom,
             scale = scale,
+            iconDp = requestedIconDp,
+            ringGapDp = requestedRingGapDp,
         )
         val params = overlayParams(
             screen.x,
@@ -724,6 +751,9 @@ class RadialHost(private val context: Context) {
         runCatching { wm.addView(view, params) }.onSuccess {
             previewView = view
             previewFullHalf = fullHalf
+            previewExtentRings = extentRings
+            previewSoloCount = soloCount
+            previewHasSliders = hasSliders
             previewRequestedY = requestedY
             view.showInstant()
         }
@@ -1224,6 +1254,28 @@ class RadialHost(private val context: Context) {
             host.main.post {
                 host.updatePreviewScale(Prefs.dialScale(host.context))
                 host.previewView?.setOpacity(opacity)
+            }
+        }
+
+        fun previewIconSize(iconDp: Float) {
+            val host = instance ?: return
+            host.main.post {
+                host.updatePreviewScale(
+                    requestedScale = Prefs.dialScale(host.context),
+                    requestedIconDp = iconDp,
+                    requestedRingGapDp = Prefs.dialRingGapDp(host.context),
+                )
+            }
+        }
+
+        fun previewRingGap(ringGapDp: Float) {
+            val host = instance ?: return
+            host.main.post {
+                host.updatePreviewScale(
+                    requestedScale = Prefs.dialScale(host.context),
+                    requestedIconDp = Prefs.dialIconDp(host.context),
+                    requestedRingGapDp = ringGapDp,
+                )
             }
         }
 

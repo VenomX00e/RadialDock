@@ -313,6 +313,12 @@ fun DialThemeCard(
     dialOpacity: Float,
     onDialOpacity: (Float) -> Unit,
     onDialOpacityFinished: () -> Unit = {},
+    dialIconDp: Float,
+    onDialIconDp: (Float) -> Unit,
+    onDialIconDpFinished: () -> Unit = {},
+    dialRingGapDp: Float,
+    onDialRingGapDp: (Float) -> Unit,
+    onDialRingGapDpFinished: () -> Unit = {},
 ) {
     DockCard {
         Column(Modifier.padding(vertical = 14.dp)) {
@@ -353,6 +359,68 @@ fun DialThemeCard(
                 onValueChange = onDialScale,
                 onValueChangeFinished = onDialScaleFinished,
                 valueRange = com.yogeshpaliyal.halo.data.Prefs.MIN_DIAL_SCALE..com.yogeshpaliyal.halo.data.Prefs.MAX_DIAL_SCALE,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.dial_icon_size_title),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    "${dialIconDp.toInt()} dp",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Text(
+                stringResource(R.string.dial_icon_size_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+            Slider(
+                value = dialIconDp,
+                onValueChange = onDialIconDp,
+                onValueChangeFinished = onDialIconDpFinished,
+                valueRange = com.yogeshpaliyal.halo.data.Prefs.MIN_DIAL_ICON_DP..com.yogeshpaliyal.halo.data.Prefs.MAX_DIAL_ICON_DP,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.dial_ring_gap_title),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    "${dialRingGapDp.toInt()} dp",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Text(
+                stringResource(R.string.dial_ring_gap_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+            Slider(
+                value = dialRingGapDp,
+                onValueChange = onDialRingGapDp,
+                onValueChangeFinished = onDialRingGapDpFinished,
+                valueRange = com.yogeshpaliyal.halo.data.Prefs.MIN_DIAL_RING_GAP_DP..com.yogeshpaliyal.halo.data.Prefs.MAX_DIAL_RING_GAP_DP,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
             Spacer(Modifier.height(10.dp))

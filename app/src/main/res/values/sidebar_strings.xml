@@ -125,6 +125,10 @@
     <string name="dial_size_slider_body">Scale rings, icons, and sliders together. Auto-fits to stay on screen.</string>
     <string name="dial_opacity_title">Rings &amp; app list opacity</string>
     <string name="dial_opacity_body">Adjust background opacity for the rings, sliders, and All apps panel together.</string>
+    <string name="dial_icon_size_title">App icon size</string>
+    <string name="dial_icon_size_body">Adjust icon size inside the rings. Bands and outer sliders scale to stay clear.</string>
+    <string name="dial_ring_gap_title">Ring gap</string>
+    <string name="dial_ring_gap_body">Empty space between neighbouring rings, so rings never overlap.</string>
 
     <!-- All apps quick action & drawer -->
     <string name="action_all_apps">All apps</string>

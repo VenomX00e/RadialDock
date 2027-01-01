@@ -193,6 +193,8 @@ fun HomeScreen() {
     var iconShape by remember { mutableStateOf(Prefs.iconShape(context)) }
     var dialScale by remember { mutableFloatStateOf(Prefs.dialScale(context)) }
     var dialOpacity by remember { mutableFloatStateOf(Prefs.dialOpacity(context)) }
+    var dialIconDp by remember { mutableFloatStateOf(Prefs.dialIconDp(context)) }
+    var dialRingGapDp by remember { mutableFloatStateOf(Prefs.dialRingGapDp(context)) }
     var themedIcons by remember { mutableStateOf(Prefs.themedIcons(context)) }
     var accessory by remember { mutableStateOf(Prefs.bubbleAccessory(context)) }
     val switches = remember(resumeTick) { Prefs.switchCount(context) }
@@ -650,6 +652,20 @@ fun HomeScreen() {
                                             RadialHost.previewOpacity(it)
                                         },
                                         onDialOpacityFinished = { RadialHost.endPreview() },
+                                        dialIconDp = dialIconDp,
+                                        onDialIconDp = {
+                                            dialIconDp = it
+                                            Prefs.setDialIconDp(context, it)
+                                            RadialHost.previewIconSize(it)
+                                        },
+                                        onDialIconDpFinished = { RadialHost.endPreview() },
+                                        dialRingGapDp = dialRingGapDp,
+                                        onDialRingGapDp = {
+                                            dialRingGapDp = it
+                                            Prefs.setDialRingGapDp(context, it)
+                                            RadialHost.previewRingGap(it)
+                                        },
+                                        onDialRingGapDpFinished = { RadialHost.endPreview() },
                                     )
                                 }
                             }
