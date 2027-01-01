@@ -41,6 +41,9 @@ class SidebarHandleView(
         fun onMenuMove(rawX: Float, rawY: Float)
         fun onMenuRelease(rawX: Float, rawY: Float)
         fun onMenuCancel()
+        fun onSlideStart(rawY: Float): Boolean = false
+        fun onSlideMove(rawY: Float, deltaY: Float) {}
+        fun onSlideEnd() {}
     }
 
     private val density = context.resources.displayMetrics.density
@@ -55,6 +58,7 @@ class SidebarHandleView(
 
     private var pressed = false
     private var menuOpen = false
+    private var sliding = false
     private var hidden = false
     private var downX = 0f
     private var downY = 0f
@@ -154,7 +158,7 @@ class SidebarHandleView(
 
         val colorMode = Prefs.sidebarColorMode(context)
         val restingAlpha = Prefs.sidebarOpacity(context)
-        val drawAlpha = if (pressed || menuOpen) 1f else restingAlpha
+        val drawAlpha = if (pressed || menuOpen || sliding) 1f else restingAlpha
 
         when (colorMode) {
             SidebarColorMode.ACCENT -> {
@@ -186,6 +190,7 @@ class SidebarHandleView(
             MotionEvent.ACTION_DOWN -> {
                 pressed = true
                 menuOpen = false
+                sliding = false
                 downX = event.rawX
                 downY = event.rawY
                 invalidate()
@@ -195,12 +200,21 @@ class SidebarHandleView(
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                if (menuOpen) {
+                if (sliding) {
+                    listener.onSlideMove(event.rawY, event.rawY - downY)
+                } else if (menuOpen) {
                     listener.onMenuMove(event.rawX, event.rawY)
                 } else {
-                    // Pulling significantly inward opens the dial promptly even before hold completes.
-                    val dx = kotlin.math.abs(event.rawX - downX)
-                    if (dx > touchSlop * 2.2f) {
+                    val absDx = kotlin.math.abs(event.rawX - downX)
+                    val absDy = kotlin.math.abs(event.rawY - downY)
+                    // Strict ±10° vertical cone along the bar: locks this swipe as a slider so rings won't open.
+                    if (absDy > touchSlop && absDx <= absDy * TAN_10_DEG && listener.onSlideStart(downY)) {
+                        main.removeCallbacks(openMenuRunnable)
+                        sliding = true
+                        invalidate()
+                        listener.onSlideMove(event.rawY, event.rawY - downY)
+                    } else if (absDx > touchSlop * 2.2f) {
+                        // Pulling significantly inward opens the dial promptly even before hold completes.
                         main.removeCallbacks(openMenuRunnable)
                         menuOpen = true
                         tick()
@@ -213,11 +227,16 @@ class SidebarHandleView(
                 main.removeCallbacks(openMenuRunnable)
                 pressed = false
                 invalidate()
-                if (menuOpen) {
-                    menuOpen = false
-                    listener.onMenuRelease(event.rawX, event.rawY)
-                } else {
-                    handleTapUp()
+                when {
+                    sliding -> {
+                        sliding = false
+                        listener.onSlideEnd()
+                    }
+                    menuOpen -> {
+                        menuOpen = false
+                        listener.onMenuRelease(event.rawX, event.rawY)
+                    }
+                    else -> handleTapUp()
                 }
                 return true
             }
@@ -225,9 +244,15 @@ class SidebarHandleView(
                 main.removeCallbacks(openMenuRunnable)
                 pressed = false
                 invalidate()
-                if (menuOpen) {
-                    menuOpen = false
-                    listener.onMenuCancel()
+                when {
+                    sliding -> {
+                        sliding = false
+                        listener.onSlideEnd()
+                    }
+                    menuOpen -> {
+                        menuOpen = false
+                        listener.onMenuCancel()
+                    }
                 }
                 return true
             }
@@ -260,6 +285,8 @@ class SidebarHandleView(
 
     private companion object {
         const val DOUBLE_TAP_TIMEOUT_MS = 240L
+        /** tan(10°) ≈ 0.176327 — strict vertical cone along the side bar. */
+        const val TAN_10_DEG = 0.176327f
         const val COLOR_ACCENT = 0xFFAFC6FE.toInt()
         const val COLOR_GRAY = 0xFF8B95A6.toInt()
     }

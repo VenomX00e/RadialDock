@@ -99,6 +99,11 @@ object Prefs {
     const val KEY_SIDEBAR_HAPTICS = "radial_sidebar_haptics"
     const val KEY_SIDEBAR_HIDE_FULLSCREEN = "radial_sidebar_hide_fullscreen"
     const val KEY_SIDEBAR_HIDE_IN_APPS = "radial_sidebar_hide_in_apps"
+    const val KEY_SIDEBAR_SLIDE_ACTION = "radial_sidebar_slide_action"
+    const val KEY_SIDEBAR_SEEK_SECONDS = "radial_sidebar_seek_seconds"
+    const val SIDEBAR_MIN_SEEK_SEC = 10
+    const val SIDEBAR_MAX_SEEK_SEC = 180
+    const val SIDEBAR_DEFAULT_SEEK_SEC = 60
 
     // Shared Radial launch mode (Bubble + Side Bar, separate from Dock)
     const val KEY_LAUNCH_DEFAULT_MODE = "radial_launch_default_mode"
@@ -544,6 +549,21 @@ object Prefs {
         sp(context).edit { putStringSet(KEY_SIDEBAR_HIDE_IN_APPS, next) }
         return next
     }
+
+    fun sidebarSlideAction(context: Context): SidebarSlideAction =
+        sp(context).getString(KEY_SIDEBAR_SLIDE_ACTION, null)
+            ?.let { runCatching { SidebarSlideAction.valueOf(it) }.getOrNull() }
+            ?: SidebarSlideAction.OFF
+    fun setSidebarSlideAction(context: Context, action: SidebarSlideAction) =
+        sp(context).edit { putString(KEY_SIDEBAR_SLIDE_ACTION, action.name) }
+
+    fun sidebarSeekSeconds(context: Context): Int =
+        sp(context).getInt(KEY_SIDEBAR_SEEK_SECONDS, SIDEBAR_DEFAULT_SEEK_SEC)
+            .coerceIn(SIDEBAR_MIN_SEEK_SEC, SIDEBAR_MAX_SEEK_SEC)
+    fun setSidebarSeekSeconds(context: Context, seconds: Int) =
+        sp(context).edit {
+            putInt(KEY_SIDEBAR_SEEK_SECONDS, seconds.coerceIn(SIDEBAR_MIN_SEEK_SEC, SIDEBAR_MAX_SEEK_SEC))
+        }
 
     // --- Shared Radial launch mode (Bubble + Side Bar, separate from Dock) ---
     fun defaultLaunchMode(context: Context): RadialLaunchMode =

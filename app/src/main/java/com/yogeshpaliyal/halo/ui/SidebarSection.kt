@@ -47,6 +47,7 @@ import com.yogeshpaliyal.halo.data.HoldDelay
 import com.yogeshpaliyal.halo.data.Prefs
 import com.yogeshpaliyal.halo.data.SidebarColorMode
 import com.yogeshpaliyal.halo.data.SidebarCornerStyle
+import com.yogeshpaliyal.halo.data.SidebarSlideAction
 import com.yogeshpaliyal.halo.data.TapAction
 import com.yogeshpaliyal.halo.overlay.BubblePalette
 import cu.axel.smartdock.R
@@ -91,6 +92,14 @@ fun SidebarSettings(
     onHoldDelay: (HoldDelay) -> Unit,
     haptics: Boolean,
     onHaptics: (Boolean) -> Unit,
+    slideAction: SidebarSlideAction,
+    onSlideAction: (SidebarSlideAction) -> Unit,
+    seekSeconds: Int,
+    onSeekSeconds: (Int) -> Unit,
+    canWriteBrightness: Boolean,
+    hasNotificationAccess: Boolean,
+    onOpenWriteSettings: () -> Unit,
+    onOpenNotificationAccess: () -> Unit,
     hideFullscreen: Boolean,
     onHideFullscreen: (Boolean) -> Unit,
     hiddenAppsCount: Int,
@@ -291,6 +300,58 @@ fun SidebarSettings(
                 onChange = onHaptics,
                 tone = BadgeTone.TEAL,
             )
+        }
+
+        // VERTICAL SLIDE
+        SettingsGroup(stringResource(R.string.sidebar_group_slide)) {
+            ChoiceRow(
+                icon = SettingIcons.Swap,
+                title = stringResource(R.string.sidebar_slide_title),
+                value = slideAction,
+                options = SidebarSlideAction.entries,
+                label = { res.getString(it.labelRes) },
+                detail = { res.getString(it.descriptionRes) },
+                optionIcon = {
+                    when (it) {
+                        SidebarSlideAction.OFF -> SettingIcons.Swap
+                        SidebarSlideAction.VOLUME -> SettingIcons.Volume
+                        SidebarSlideAction.BRIGHTNESS -> SettingIcons.Brightness
+                        SidebarSlideAction.MUSIC_SCRUB -> SettingIcons.Timer
+                    }
+                },
+                onSelect = onSlideAction,
+                tone = BadgeTone.TEAL,
+            )
+            if (slideAction == SidebarSlideAction.MUSIC_SCRUB) {
+                SidebarSliderRow(
+                    icon = SettingIcons.Timer,
+                    title = stringResource(R.string.sidebar_seek_seconds_title),
+                    body = stringResource(R.string.sidebar_seek_seconds_body),
+                    valueLabel = "${seekSeconds}s",
+                    value = seekSeconds.toFloat(),
+                    valueRange = Prefs.SIDEBAR_MIN_SEEK_SEC.toFloat()..Prefs.SIDEBAR_MAX_SEEK_SEC.toFloat(),
+                    onValueChange = { onSeekSeconds(it.roundToInt()) },
+                    tone = BadgeTone.PURPLE,
+                )
+            }
+            if (slideAction == SidebarSlideAction.BRIGHTNESS && !canWriteBrightness) {
+                ActionRow(
+                    icon = SettingIcons.Brightness,
+                    title = stringResource(R.string.sidebar_slide_need_brightness),
+                    body = stringResource(R.string.sidebar_slide_brightness_desc),
+                    tone = BadgeTone.AMBER,
+                    onClick = onOpenWriteSettings,
+                )
+            }
+            if (slideAction == SidebarSlideAction.MUSIC_SCRUB && !hasNotificationAccess) {
+                ActionRow(
+                    icon = SettingIcons.Timer,
+                    title = stringResource(R.string.sidebar_slide_need_notifications),
+                    body = stringResource(R.string.sidebar_slide_music_desc),
+                    tone = BadgeTone.AMBER,
+                    onClick = onOpenNotificationAccess,
+                )
+            }
         }
 
         // INDEPENDENT AUTO-HIDE

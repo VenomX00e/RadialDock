@@ -52,6 +52,13 @@ enum class SidebarColorMode(@StringRes val labelRes: Int, @StringRes val descrip
     BUBBLE_PALETTE(R.string.sidebar_color_palette, R.string.sidebar_color_palette_desc),
 }
 
+enum class SidebarSlideAction(@StringRes val labelRes: Int, @StringRes val descriptionRes: Int) {
+    OFF(R.string.sidebar_slide_off, R.string.sidebar_slide_off_desc),
+    VOLUME(R.string.sidebar_slide_volume, R.string.sidebar_slide_volume_desc),
+    BRIGHTNESS(R.string.sidebar_slide_brightness, R.string.sidebar_slide_brightness_desc),
+    MUSIC_SCRUB(R.string.sidebar_slide_music, R.string.sidebar_slide_music_desc),
+}
+
 /** Shared launch mode for apps opened from Bubble and Side Bar (separate from Dock). */
 enum class RadialLaunchMode(@StringRes val labelRes: Int, @StringRes val descriptionRes: Int) {
     DEFAULT(R.string.launch_mode_default, R.string.launch_mode_default_desc),

@@ -114,3 +114,45 @@ object SystemControls {
     private const val TAG = "HaloVolume"
 
 }
+
+/** Active media session scrubbing helper (requires Notification access). */
+object MediaScrub {
+    data class SessionSnapshot(
+        val controller: android.media.session.MediaController,
+        val positionMs: Long,
+        val durationMs: Long,
+    )
+
+    fun activeSession(context: Context): SessionSnapshot? {
+        if (!NotificationBadges.hasAccess(context)) return null
+        val msm = context.getSystemService(android.media.session.MediaSessionManager::class.java) ?: return null
+        val listener = android.content.ComponentName(context, cu.axel.smartdock.services.NotificationService::class.java)
+        val controllers = runCatching { msm.getActiveSessions(listener) }.getOrNull().orEmpty()
+        if (controllers.isEmpty()) return null
+        val preferred = controllers.firstOrNull {
+            it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
+        } ?: controllers.firstOrNull {
+            val dur = it.metadata?.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+            dur > 0L
+        } ?: return null
+
+        val duration = preferred.metadata?.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+        if (duration <= 0L) return null
+        val state = preferred.playbackState ?: return null
+        val pos = if (state.state == android.media.session.PlaybackState.STATE_PLAYING) {
+            val elapsed = (android.os.SystemClock.elapsedRealtime() - state.lastPositionUpdateTime).coerceAtLeast(0L)
+            (state.position + (elapsed * state.playbackSpeed).toLong()).coerceIn(0L, duration)
+        } else {
+            state.position.coerceIn(0L, duration)
+        }
+        return SessionSnapshot(preferred, pos, duration)
+    }
+
+    fun formatTime(ms: Long): String {
+        val totalSec = (ms / 1000L).coerceAtLeast(0L)
+        val h = totalSec / 3600L
+        val m = (totalSec % 3600L) / 60L
+        val s = totalSec % 60L
+        return if (h > 0L) String.format("%d:%02d:%02d", h, m, s) else String.format("%d:%02d", m, s)
+    }
+}

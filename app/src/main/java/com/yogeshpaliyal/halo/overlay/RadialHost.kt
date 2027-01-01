@@ -28,6 +28,7 @@ import com.yogeshpaliyal.halo.data.Folders
 import com.yogeshpaliyal.halo.data.Prefs
 import com.yogeshpaliyal.halo.data.QuickAction
 import com.yogeshpaliyal.halo.data.Rings
+import com.yogeshpaliyal.halo.data.SidebarSlideAction
 import com.yogeshpaliyal.halo.data.TapAction
 import com.yogeshpaliyal.halo.data.Workspaces
 import cu.axel.smartdock.R
@@ -54,6 +55,17 @@ class RadialHost(private val context: Context) {
     private var allAppsOverlay: AllAppsOverlay? = null
     private var allAppsOwnerDock: Dock? = null
     private var allAppsOwnerBar: SidebarDock? = null
+    private var sliderHud: EdgeSliderHud? = null
+    private var sliderHudOwner: SidebarDock? = null
+    private var sliderHudOnRight = true
+    private var sliderHudRemoving = false
+    private val hideSliderHudRunnable = Runnable { fadeOutSliderHud() }
+    private var slideAction = SidebarSlideAction.OFF
+    private var slideStartValue = 0f
+    private var slideLastStep = -1
+    private var slideMediaSession: MediaScrub.SessionSnapshot? = null
+    private var slideTargetMs = 0L
+    private var slideDragRangePx = 1f
     private var previewView: RadialMenuView? = null
     private var previewFullHalf = 0f
     private var previewExtentRings = 0
@@ -101,6 +113,7 @@ class RadialHost(private val context: Context) {
         docks.forEach { it.view?.refreshStyle() }
         removeMenu(animate = false)
         removeAllApps()
+        removeSliderHud()
         removePreview(animate = false)
         if (docks.isNotEmpty()) {
             docks.forEach { it.restY = null }
@@ -338,9 +351,10 @@ class RadialHost(private val context: Context) {
     }
 
     private fun removeWindows() {
-        if (docks.isEmpty() && sidebars.isEmpty() && detector == null && closingMenus.isEmpty() && allAppsOverlay == null && previewView == null) return
+        if (docks.isEmpty() && sidebars.isEmpty() && detector == null && closingMenus.isEmpty() && allAppsOverlay == null && sliderHud == null && previewView == null) return
         if (menu != null) removeMenu(animate = false)
         removeAllApps()
+        removeSliderHud()
         removePreview(animate = false)
         closingMenus.forEach { runCatching { wm.removeView(it) } }
         closingMenus.clear()
@@ -903,6 +917,89 @@ class RadialHost(private val context: Context) {
         target?.let { launch(it) }
     }
 
+    // --- Edge Slider HUD ------------------------------------------------------------------
+
+    private fun showOrUpdateSliderHud(
+        owner: SidebarDock,
+        iconRes: Int,
+        fraction: Float?,
+        text: String,
+    ) {
+        val density = context.resources.displayMetrics.density
+        val screen = screenSize()
+        val (top, bottom) = safeInsets()
+        val barOffsetPx = ((Prefs.sidebarThicknessDp(context) + 14) * density).toInt()
+        val estHalfHeightPx = (20f * density).toInt()
+        val rawCenterY = (owner.params.y + owner.params.height / 2) - estHalfHeightPx
+        val minY = top + (12f * density).toInt()
+        val maxY = (screen.y - bottom - (52f * density).toInt()).coerceAtLeast(minY)
+        val clampedY = rawCenterY.coerceIn(minY, maxY)
+
+        main.removeCallbacks(hideSliderHudRunnable)
+        sliderHudOwner = owner
+
+        val existing = sliderHud
+        if (existing != null && sliderHudOnRight == owner.onRight) {
+            if (sliderHudRemoving) {
+                sliderHudRemoving = false
+                existing.animate().cancel()
+                existing.alpha = 1f
+                existing.refreshTheme()
+            }
+            existing.update(iconRes, fraction, text)
+            val lp = existing.layoutParams as? WindowManager.LayoutParams
+            if (lp != null && (lp.x != barOffsetPx || lp.y != clampedY)) {
+                lp.x = barOffsetPx
+                lp.y = clampedY
+                runCatching { wm.updateViewLayout(existing, lp) }
+            }
+            return
+        }
+
+        if (existing != null) removeSliderHud()
+        val hud = runCatching { EdgeSliderHud(context) }.getOrNull() ?: return
+        hud.update(iconRes, fraction, text)
+        val lp = EdgeSliderHud.layoutParams(owner.onRight, clampedY, barOffsetPx)
+        val added = runCatching { wm.addView(hud, lp) }.isSuccess
+        if (!added) return
+        sliderHud = hud
+        sliderHudOwner = owner
+        sliderHudOnRight = owner.onRight
+        sliderHudRemoving = false
+        hud.alpha = 0f
+        hud.animate().alpha(1f).setDuration(120L).start()
+    }
+
+    private fun scheduleHideSliderHud() {
+        main.removeCallbacks(hideSliderHudRunnable)
+        if (sliderHud != null) {
+            main.postDelayed(hideSliderHudRunnable, 600L)
+        }
+    }
+
+    private fun fadeOutSliderHud() {
+        val hud = sliderHud ?: return
+        sliderHudRemoving = true
+        hud.animate().cancel()
+        hud.animate().alpha(0f).setDuration(180L).withEndAction {
+            if (sliderHud === hud) {
+                removeSliderHud()
+            }
+        }.start()
+    }
+
+    private fun removeSliderHud() {
+        main.removeCallbacks(hideSliderHudRunnable)
+        val hud = sliderHud
+        sliderHud = null
+        sliderHudOwner = null
+        sliderHudRemoving = false
+        if (hud != null) {
+            hud.animate().cancel()
+            runCatching { wm.removeView(hud) }
+        }
+    }
+
     // --- Fixed Side Bar Handle ------------------------------------------------------------
 
     private inner class SidebarDock(val onRight: Boolean) : SidebarHandleView.Listener {
@@ -946,12 +1043,14 @@ class RadialHost(private val context: Context) {
         }
 
         fun remove() {
+            if (sliderHudOwner === this) removeSliderHud()
             view?.let { runCatching { wm.removeView(it) } }
             view = null
         }
 
         fun setHidden(hide: Boolean) {
             val v = view ?: return
+            if (hide && sliderHudOwner === this) removeSliderHud()
             params.flags = if (hide) {
                 params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
             } else {
@@ -999,6 +1098,123 @@ class RadialHost(private val context: Context) {
                 return
             }
             if (menuOwnerBar === this) removeMenu()
+        }
+
+        override fun onSlideStart(rawY: Float): Boolean {
+            val action = Prefs.sidebarSlideAction(ctx)
+            if (action == SidebarSlideAction.OFF) return false
+            slideAction = action
+            val density = ctx.resources.displayMetrics.density
+            slideDragRangePx = (params.height * 1.15f).coerceAtLeast(160f * density)
+            slideMediaSession = null
+            when (action) {
+                SidebarSlideAction.OFF -> return false
+                SidebarSlideAction.VOLUME -> {
+                    slideStartValue = SystemControls.volume(ctx)
+                    slideLastStep = SystemControls.volumeIndex(ctx, slideStartValue)
+                }
+                SidebarSlideAction.BRIGHTNESS -> {
+                    slideStartValue = if (SystemControls.canWriteBrightness(ctx)) SystemControls.brightness(ctx) else 0f
+                    slideLastStep = (slideStartValue * 20f).toInt()
+                }
+                SidebarSlideAction.MUSIC_SCRUB -> {
+                    val snap = MediaScrub.activeSession(ctx)
+                    slideMediaSession = snap
+                    slideTargetMs = snap?.positionMs ?: 0L
+                    slideLastStep = ((snap?.positionMs ?: 0L) / 1000L).toInt()
+                }
+            }
+            return true
+        }
+
+        override fun onSlideMove(rawY: Float, deltaY: Float) {
+            val rel = -deltaY / slideDragRangePx
+            when (slideAction) {
+                SidebarSlideAction.OFF -> Unit
+                SidebarSlideAction.VOLUME -> {
+                    val v = (slideStartValue + rel).coerceIn(0f, 1f)
+                    val idx = SystemControls.volumeIndex(ctx, v)
+                    if (!SystemControls.setVolumeIndex(ctx, idx)) {
+                        AudioAccessActivity.hold(ctx, idx)
+                    }
+                    if (idx != slideLastStep) {
+                        slideLastStep = idx
+                        view?.tick()
+                    }
+                    val icon = if (v <= 0f) R.drawable.ic_slider_volume_off else R.drawable.ic_slider_volume
+                    showOrUpdateSliderHud(this, icon, v, "${(v * 100f).toInt()}%")
+                }
+                SidebarSlideAction.BRIGHTNESS -> {
+                    if (!SystemControls.canWriteBrightness(ctx)) {
+                        showOrUpdateSliderHud(
+                            this,
+                            R.drawable.ic_slider_brightness,
+                            null,
+                            ctx.getString(R.string.sidebar_slide_need_brightness),
+                        )
+                        return
+                    }
+                    val v = (slideStartValue + rel).coerceIn(0f, 1f)
+                    val lvl = SystemControls.brightnessLevel(v)
+                    SystemControls.setBrightnessLevel(ctx, lvl)
+                    val step = (v * 20f).toInt()
+                    if (step != slideLastStep) {
+                        slideLastStep = step
+                        view?.tick()
+                    }
+                    showOrUpdateSliderHud(this, R.drawable.ic_slider_brightness, v, "${(v * 100f).toInt()}%")
+                }
+                SidebarSlideAction.MUSIC_SCRUB -> {
+                    if (!NotificationBadges.hasAccess(ctx)) {
+                        showOrUpdateSliderHud(
+                            this,
+                            R.drawable.ic_action_play_pause,
+                            null,
+                            ctx.getString(R.string.sidebar_slide_need_notifications),
+                        )
+                        return
+                    }
+                    val snap = slideMediaSession
+                    if (snap == null) {
+                        showOrUpdateSliderHud(
+                            this,
+                            R.drawable.ic_action_play_pause,
+                            null,
+                            ctx.getString(R.string.sidebar_slide_no_media),
+                        )
+                        return
+                    }
+                    val rangeMs = Prefs.sidebarSeekSeconds(ctx) * 1000L
+                    val deltaMs = (rel * rangeMs).toLong()
+                    val target = (snap.positionMs + deltaMs).coerceIn(0L, snap.durationMs)
+                    slideTargetMs = target
+                    val sec = (target / 1000L).toInt()
+                    if (sec != slideLastStep) {
+                        slideLastStep = sec
+                        view?.tick()
+                    }
+                    val diffSec = ((target - snap.positionMs) / 1000L).toInt()
+                    val sign = if (diffSec >= 0) "+" else ""
+                    val frac = target.toFloat() / snap.durationMs.toFloat()
+                    val text = "${MediaScrub.formatTime(target)} / ${MediaScrub.formatTime(snap.durationMs)} ($sign${diffSec}s)"
+                    showOrUpdateSliderHud(this, R.drawable.ic_action_play_pause, frac, text)
+                }
+            }
+        }
+
+        override fun onSlideEnd() {
+            when (slideAction) {
+                SidebarSlideAction.MUSIC_SCRUB -> {
+                    slideMediaSession?.controller?.transportControls?.seekTo(slideTargetMs)
+                }
+                SidebarSlideAction.VOLUME -> {
+                    AudioAccessActivity.release()
+                }
+                else -> Unit
+            }
+            slideMediaSession = null
+            slideAction = SidebarSlideAction.OFF
+            scheduleHideSliderHud()
         }
     }
 

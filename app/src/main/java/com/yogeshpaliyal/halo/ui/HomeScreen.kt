@@ -56,12 +56,14 @@ import com.yogeshpaliyal.halo.data.Rings
 import com.yogeshpaliyal.halo.data.Shortcut
 import com.yogeshpaliyal.halo.data.ShortcutResult
 import com.yogeshpaliyal.halo.data.Shortcuts
+import com.yogeshpaliyal.halo.data.SidebarSlideAction
 import com.yogeshpaliyal.halo.data.TapAction
 import com.yogeshpaliyal.halo.data.Workspace
 import com.yogeshpaliyal.halo.data.Workspaces
 import com.yogeshpaliyal.halo.overlay.BubblePalette
 import com.yogeshpaliyal.halo.overlay.NotificationBadges
 import com.yogeshpaliyal.halo.overlay.RadialHost
+import com.yogeshpaliyal.halo.overlay.SystemControls
 import cu.axel.smartdock.R
 import cu.axel.smartdock.utils.DeviceUtils
 import kotlinx.coroutines.Dispatchers
@@ -241,6 +243,9 @@ fun HomeScreen() {
     }
     var sidebarHoldDelay by remember { mutableStateOf(Prefs.sidebarHoldDelay(context)) }
     var sidebarHaptics by remember { mutableStateOf(Prefs.sidebarHaptics(context)) }
+    var sidebarSlideAction by remember { mutableStateOf(Prefs.sidebarSlideAction(context)) }
+    var sidebarSeekSeconds by remember { mutableIntStateOf(Prefs.sidebarSeekSeconds(context)) }
+    val canWriteBrightness = remember(resumeTick) { SystemControls.canWriteBrightness(context) }
     var sidebarHideFullscreen by remember { mutableStateOf(Prefs.sidebarHideInFullscreen(context)) }
     var sidebarHideInApps by remember { mutableStateOf(Prefs.sidebarHideInApps(context)) }
     var showSidebarHideAppsPicker by remember { mutableStateOf(false) }
@@ -626,6 +631,14 @@ fun HomeScreen() {
                                         onHoldDelay = { sidebarHoldDelay = it; Prefs.setSidebarHoldDelay(context, it) },
                                         haptics = sidebarHaptics,
                                         onHaptics = { sidebarHaptics = it; Prefs.setSidebarHaptics(context, it) },
+                                        slideAction = sidebarSlideAction,
+                                        onSlideAction = { sidebarSlideAction = it; Prefs.setSidebarSlideAction(context, it) },
+                                        seekSeconds = sidebarSeekSeconds,
+                                        onSeekSeconds = { sidebarSeekSeconds = it; Prefs.setSidebarSeekSeconds(context, it) },
+                                        canWriteBrightness = canWriteBrightness,
+                                        hasNotificationAccess = dotsAccess,
+                                        onOpenWriteSettings = { context.startActivity(SystemControls.writeSettingsIntent(context)) },
+                                        onOpenNotificationAccess = { context.startActivity(NotificationBadges.settingsIntent(context)) },
                                         hideFullscreen = sidebarHideFullscreen,
                                         onHideFullscreen = { sidebarHideFullscreen = it; Prefs.setSidebarHideInFullscreen(context, it) },
                                         hiddenAppsCount = sidebarHideInApps.size,

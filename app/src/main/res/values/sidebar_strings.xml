@@ -135,4 +135,21 @@
     <string name="all_apps_search_hint">Search apps…</string>
     <string name="all_apps_empty">No matching apps</string>
     <string name="all_apps_hold_hint">Hold 1s to open</string>
+
+    <!-- Side bar vertical slide gestures -->
+    <string name="sidebar_group_slide">Vertical slide</string>
+    <string name="sidebar_slide_title">Slide action</string>
+    <string name="sidebar_slide_off">Off</string>
+    <string name="sidebar_slide_off_desc">Disable vertical sliding on the side bar</string>
+    <string name="sidebar_slide_volume">Media volume</string>
+    <string name="sidebar_slide_volume_desc">Slide up or down quietly without opening the volume panel</string>
+    <string name="sidebar_slide_brightness">Screen brightness</string>
+    <string name="sidebar_slide_brightness_desc">Adjust screen brightness smoothly with a compact level pill</string>
+    <string name="sidebar_slide_music">Music scrub</string>
+    <string name="sidebar_slide_music_desc">Scrub active media playback position and release to seek</string>
+    <string name="sidebar_seek_seconds_title">Seek sensitivity</string>
+    <string name="sidebar_seek_seconds_body">Seconds scrubbed per full side bar swipe</string>
+    <string name="sidebar_slide_need_brightness">Allow Modify system settings</string>
+    <string name="sidebar_slide_need_notifications">Allow Notification access</string>
+    <string name="sidebar_slide_no_media">No active media</string>
 </resources>
