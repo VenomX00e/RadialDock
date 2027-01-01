@@ -919,7 +919,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     private fun setOrientation() {
         dockLayoutParams.screenOrientation =
             if (sharedPreferences.getBoolean("lock_landscape", false))
-                ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
             else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
 
         windowManager.updateViewLayout(dock, dockLayoutParams)
@@ -1800,19 +1800,19 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         orientationBtn.setImageResource(
             if (sharedPreferences.getBoolean(
                     "lock_landscape",
-                    true
+                    false
                 )
             ) R.drawable.ic_screen_rotation_off else R.drawable.ic_screen_rotation_on
         )
         orientationBtn.setOnClickListener {
             sharedPreferences.edit {
-                putBoolean("lock_landscape", !sharedPreferences.getBoolean("lock_landscape", true))
+                putBoolean("lock_landscape", !sharedPreferences.getBoolean("lock_landscape", false))
             }
             orientationBtn
                 .setImageResource(
                     if (sharedPreferences.getBoolean(
                             "lock_landscape",
-                            true
+                            false
                         )
                     ) R.drawable.ic_screen_rotation_off else R.drawable.ic_screen_rotation_on
                 )
@@ -2212,7 +2212,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             Utils.makeWindowParams(-1, dockHeight, context, preferSecondaryDisplay)
         dockLayoutParams.screenOrientation =
             if (sharedPreferences.getBoolean("lock_landscape", false))
-                ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
             else
                 ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
 
