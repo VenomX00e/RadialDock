@@ -69,14 +69,15 @@ class AllAppsOverlay(
         DialTheme.NEON -> 0xF20D0D16.toInt()
         DialTheme.MATCH -> withAlpha(theme.band, 244)
     }
-    private val isLightPanel = ColorUtils.calculateLuminance(panelColor) > 0.55
+    private val opaquePanelColor = withAlpha(panelColor, 255)
+    private val isLightPanel = ColorUtils.calculateLuminance(opaquePanelColor) > 0.55
     private val textColor = if (isLightPanel) 0xFF141820.toInt() else 0xFFF3F4F6.toInt()
     private val subTextColor = if (isLightPanel) 0x99141820.toInt() else 0xA8F3F4F6.toInt()
     private val surfaceTint = if (isLightPanel) 0x12000000 else 0x1AFFFFFF
     private val hoverBgColor = if (isLightPanel) 0x242563EB else 0x338AB4F8
     private val accentColor: Int = run {
         val candidate = withAlpha(theme.pill, 255)
-        if (ColorUtils.calculateContrast(candidate, panelColor) >= 2.8) candidate
+        if (ColorUtils.calculateContrast(candidate, opaquePanelColor) >= 2.8) candidate
         else if (isLightPanel) 0xFF2563EB.toInt() else 0xFF8AB4F8.toInt()
     }
     private val accentTextColor = if (ColorUtils.calculateLuminance(accentColor) > 0.5) 0xFF111318.toInt() else 0xFFFFFFFF.toInt()

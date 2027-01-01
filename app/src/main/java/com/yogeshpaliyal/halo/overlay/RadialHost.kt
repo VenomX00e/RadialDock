@@ -607,30 +607,33 @@ class RadialHost(private val context: Context) {
         val screen = screenSize()
         val (top, bottom) = safeInsets()
         val lp = AllAppsOverlay.baseLayoutParams(screen.x, screen.y)
-        val overlay = AllAppsOverlay(
-            context = context,
-            allApps = repo.launchableApps(),
-            onRightEdge = onRightEdge,
-            anchorScreenY = centerY,
-            topInset = top,
-            bottomInset = bottom,
-            onPick = { app ->
-                removeAllApps()
-                launch(app)
-            },
-            onDismiss = { removeAllApps() },
-            onRequestFocus = { focusable ->
-                val view = allAppsOverlay ?: return@AllAppsOverlay
-                val p = view.layoutParams as? WindowManager.LayoutParams ?: return@AllAppsOverlay
-                p.flags = if (focusable) {
-                    p.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
-                } else {
-                    p.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                }
-                runCatching { wm.updateViewLayout(view, p) }
-            },
-        )
-        runCatching { wm.addView(overlay, lp) }.onSuccess {
+        runCatching {
+            val overlay = AllAppsOverlay(
+                context = context,
+                allApps = repo.launchableApps(),
+                onRightEdge = onRightEdge,
+                anchorScreenY = centerY,
+                topInset = top,
+                bottomInset = bottom,
+                onPick = { app ->
+                    removeAllApps()
+                    launch(app)
+                },
+                onDismiss = { removeAllApps() },
+                onRequestFocus = { focusable ->
+                    val view = allAppsOverlay ?: return@AllAppsOverlay
+                    val p = view.layoutParams as? WindowManager.LayoutParams ?: return@AllAppsOverlay
+                    p.flags = if (focusable) {
+                        p.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+                    } else {
+                        p.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    }
+                    runCatching { wm.updateViewLayout(view, p) }
+                },
+            )
+            wm.addView(overlay, lp)
+            overlay
+        }.onSuccess { overlay ->
             allAppsOverlay = overlay
             allAppsOwnerDock = ownerDock
             allAppsOwnerBar = ownerBar
