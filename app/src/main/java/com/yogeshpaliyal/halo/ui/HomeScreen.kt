@@ -222,7 +222,8 @@ fun HomeScreen() {
     var sidebarEnabled by remember { mutableStateOf(Prefs.sidebarEnabled(context)) }
     var sidebarOnRight by remember { mutableStateOf(Prefs.sidebarOnRight(context)) }
     var sidebarBothEdges by remember { mutableStateOf(Prefs.sidebarBothEdges(context)) }
-    var sidebarOffsetPct by remember { mutableIntStateOf(Prefs.sidebarOffsetPct(context)) }
+    var sidebarOffsetPctPortrait by remember { mutableIntStateOf(Prefs.sidebarOffsetPctPortrait(context)) }
+    var sidebarOffsetPctLandscape by remember { mutableIntStateOf(Prefs.sidebarOffsetPctLandscape(context)) }
     var sidebarThicknessDp by remember { mutableIntStateOf(Prefs.sidebarThicknessDp(context)) }
     var sidebarHeightDp by remember { mutableIntStateOf(Prefs.sidebarHeightDp(context)) }
     var sidebarGrabPaddingDp by remember { mutableIntStateOf(Prefs.sidebarGrabPaddingDp(context)) }
@@ -590,8 +591,10 @@ fun HomeScreen() {
                                         onEdge = { sidebarOnRight = it; Prefs.setSidebarOnRight(context, it) },
                                         bothEdges = sidebarBothEdges,
                                         onBothEdges = { sidebarBothEdges = it; Prefs.setSidebarBothEdges(context, it) },
-                                        offsetPct = sidebarOffsetPct,
-                                        onOffsetPct = { sidebarOffsetPct = it; Prefs.setSidebarOffsetPct(context, it) },
+                                        offsetPctPortrait = sidebarOffsetPctPortrait,
+                                        onOffsetPctPortrait = { sidebarOffsetPctPortrait = it; Prefs.setSidebarOffsetPctPortrait(context, it) },
+                                        offsetPctLandscape = sidebarOffsetPctLandscape,
+                                        onOffsetPctLandscape = { sidebarOffsetPctLandscape = it; Prefs.setSidebarOffsetPctLandscape(context, it) },
                                         thicknessDp = sidebarThicknessDp,
                                         onThicknessDp = { sidebarThicknessDp = it; Prefs.setSidebarThicknessDp(context, it) },
                                         heightDp = sidebarHeightDp,

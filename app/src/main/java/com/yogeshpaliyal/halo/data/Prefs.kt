@@ -81,6 +81,8 @@ object Prefs {
     const val KEY_SIDEBAR_RIGHT = "radial_sidebar_right"
     const val KEY_SIDEBAR_BOTH_EDGES = "radial_sidebar_both_edges"
     const val KEY_SIDEBAR_OFFSET_PCT = "radial_sidebar_offset_pct"
+    const val KEY_SIDEBAR_OFFSET_PCT_PORTRAIT = "radial_sidebar_offset_pct_portrait"
+    const val KEY_SIDEBAR_OFFSET_PCT_LANDSCAPE = "radial_sidebar_offset_pct_landscape"
     const val KEY_SIDEBAR_THICKNESS_DP = "radial_sidebar_thickness_dp"
     const val KEY_SIDEBAR_HEIGHT_DP = "radial_sidebar_height_dp"
     const val KEY_SIDEBAR_GRAB_PADDING_DP = "radial_sidebar_grab_padding_dp"
@@ -469,9 +471,37 @@ object Prefs {
     fun sidebarBothEdges(context: Context): Boolean = sp(context).getBoolean(KEY_SIDEBAR_BOTH_EDGES, false)
     fun setSidebarBothEdges(context: Context, on: Boolean) = sp(context).edit { putBoolean(KEY_SIDEBAR_BOTH_EDGES, on) }
 
-    fun sidebarOffsetPct(context: Context): Int = sp(context).getInt(KEY_SIDEBAR_OFFSET_PCT, 50).coerceIn(0, 100)
-    fun setSidebarOffsetPct(context: Context, pct: Int) =
-        sp(context).edit { putInt(KEY_SIDEBAR_OFFSET_PCT, pct.coerceIn(0, 100)) }
+    fun sidebarOffsetPctPortrait(context: Context): Int {
+        val prefs = sp(context)
+        val fallback = prefs.getInt(KEY_SIDEBAR_OFFSET_PCT, 50)
+        return prefs.getInt(KEY_SIDEBAR_OFFSET_PCT_PORTRAIT, fallback).coerceIn(0, 100)
+    }
+    fun setSidebarOffsetPctPortrait(context: Context, pct: Int) =
+        sp(context).edit { putInt(KEY_SIDEBAR_OFFSET_PCT_PORTRAIT, pct.coerceIn(0, 100)) }
+
+    fun sidebarOffsetPctLandscape(context: Context): Int {
+        val prefs = sp(context)
+        val fallback = prefs.getInt(KEY_SIDEBAR_OFFSET_PCT, 50)
+        return prefs.getInt(KEY_SIDEBAR_OFFSET_PCT_LANDSCAPE, fallback).coerceIn(0, 100)
+    }
+    fun setSidebarOffsetPctLandscape(context: Context, pct: Int) =
+        sp(context).edit { putInt(KEY_SIDEBAR_OFFSET_PCT_LANDSCAPE, pct.coerceIn(0, 100)) }
+
+    fun sidebarOffsetPct(context: Context, isLandscape: Boolean): Int =
+        if (isLandscape) sidebarOffsetPctLandscape(context) else sidebarOffsetPctPortrait(context)
+
+    fun sidebarOffsetPct(context: Context): Int =
+        sidebarOffsetPct(
+            context,
+            isLandscape = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE,
+        )
+    fun setSidebarOffsetPct(context: Context, pct: Int) {
+        if (context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
+            setSidebarOffsetPctLandscape(context, pct)
+        } else {
+            setSidebarOffsetPctPortrait(context, pct)
+        }
+    }
 
     fun sidebarThicknessDp(context: Context): Int =
         sp(context).getInt(KEY_SIDEBAR_THICKNESS_DP, 12).coerceIn(SIDEBAR_MIN_THICKNESS_DP, SIDEBAR_MAX_THICKNESS_DP)

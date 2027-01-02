@@ -36,6 +36,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
@@ -65,8 +67,10 @@ fun SidebarSettings(
     onEdge: (Boolean) -> Unit,
     bothEdges: Boolean,
     onBothEdges: (Boolean) -> Unit,
-    offsetPct: Int,
-    onOffsetPct: (Int) -> Unit,
+    offsetPctPortrait: Int,
+    onOffsetPctPortrait: (Int) -> Unit,
+    offsetPctLandscape: Int,
+    onOffsetPctLandscape: (Int) -> Unit,
     thicknessDp: Int,
     onThicknessDp: (Int) -> Unit,
     heightDp: Int,
@@ -107,6 +111,8 @@ fun SidebarSettings(
     onChooseHiddenApps: () -> Unit,
 ) {
     val res = LocalContext.current.resources
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val activeOffsetPct = if (isLandscape) offsetPctLandscape else offsetPctPortrait
     val overSafeLimit = heightDp > Prefs.SIDEBAR_SAFE_HEIGHT_DP
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -128,7 +134,7 @@ fun SidebarSettings(
                 SidebarEdgePreviewCard(
                     onRight = onRight,
                     bothEdges = bothEdges,
-                    offsetPct = offsetPct,
+                    offsetPct = activeOffsetPct,
                     thicknessDp = thicknessDp,
                     heightDp = heightDp,
                     grabPaddingDp = grabPaddingDp,
@@ -161,13 +167,24 @@ fun SidebarSettings(
 
             SidebarSliderRow(
                 icon = SettingIcons.Swap,
-                title = stringResource(R.string.sidebar_offset_title),
-                body = stringResource(R.string.sidebar_offset_body),
-                valueLabel = stringResource(R.string.unit_percent, offsetPct),
-                value = offsetPct.toFloat(),
+                title = stringResource(R.string.sidebar_offset_portrait_title),
+                body = stringResource(R.string.sidebar_offset_portrait_body),
+                valueLabel = stringResource(R.string.unit_percent, offsetPctPortrait),
+                value = offsetPctPortrait.toFloat(),
                 valueRange = 0f..100f,
-                onValueChange = { onOffsetPct(it.roundToInt()) },
+                onValueChange = { onOffsetPctPortrait(it.roundToInt()) },
                 tone = BadgeTone.BLUE,
+            )
+
+            SidebarSliderRow(
+                icon = SettingIcons.Swap,
+                title = stringResource(R.string.sidebar_offset_landscape_title),
+                body = stringResource(R.string.sidebar_offset_landscape_body),
+                valueLabel = stringResource(R.string.unit_percent, offsetPctLandscape),
+                value = offsetPctLandscape.toFloat(),
+                valueRange = 0f..100f,
+                onValueChange = { onOffsetPctLandscape(it.roundToInt()) },
+                tone = BadgeTone.TEAL,
             )
 
             SidebarSliderRow(

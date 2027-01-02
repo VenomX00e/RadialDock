@@ -129,6 +129,14 @@ class RadialHost(private val context: Context) {
             updateSecondBubble()
         }
         if (sidebars.isNotEmpty()) {
+            rebuildSidebars()
+            main.removeCallbacks(settleSidebarsRunnable)
+            main.postDelayed(settleSidebarsRunnable, 250L)
+        }
+    }
+
+    private val settleSidebarsRunnable = Runnable {
+        if (started && sidebars.isNotEmpty()) {
             sidebars.forEach { it.updateLayout() }
         }
     }
@@ -185,7 +193,8 @@ class RadialHost(private val context: Context) {
             Prefs.KEY_HIDE_IN_APPS, Prefs.KEY_SIDEBAR_HIDE_IN_APPS -> updateAppWatch()
             Prefs.KEY_NOTIFICATION_DOTS, Prefs.KEY_FAVORITES, Prefs.KEY_RINGS, Prefs.KEY_FOLDERS -> updateBubbleBadge()
             Prefs.KEY_SIDEBAR_RIGHT, Prefs.KEY_SIDEBAR_BOTH_EDGES -> rebuildSidebars()
-            Prefs.KEY_SIDEBAR_OFFSET_PCT, Prefs.KEY_SIDEBAR_THICKNESS_DP,
+            Prefs.KEY_SIDEBAR_OFFSET_PCT, Prefs.KEY_SIDEBAR_OFFSET_PCT_PORTRAIT,
+            Prefs.KEY_SIDEBAR_OFFSET_PCT_LANDSCAPE, Prefs.KEY_SIDEBAR_THICKNESS_DP,
             Prefs.KEY_SIDEBAR_HEIGHT_DP, Prefs.KEY_SIDEBAR_GRAB_PADDING_DP -> {
                 sidebars.forEach { it.updateLayout() }
             }
@@ -1096,12 +1105,17 @@ class RadialHost(private val context: Context) {
             val screen = screenSize()
             val (top, bottom) = safeInsets()
             val available = (screen.y - top - bottom - heightPx).coerceAtLeast(0)
-            val pct = Prefs.sidebarOffsetPct(ctx) / 100f
+            val pct = Prefs.sidebarOffsetPct(ctx, isLandscape = screen.x > screen.y) / 100f
             val y = top + (available * pct).toInt()
-            val x = if (onRight) screen.x - widthPx else 0
             return overlayParams(widthPx, heightPx, WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL).apply {
-                this.x = x
+                // Anchor to END/START with x=0 so WindowManager keeps the bar flush to the edge across rotations.
+                gravity = Gravity.TOP or if (onRight) Gravity.END else Gravity.START
+                this.x = 0
                 this.y = y
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    fitInsetsTypes = 0
+                    fitInsetsSides = 0
+                }
                 if (sidebarHiddenNow) flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
             }
         }

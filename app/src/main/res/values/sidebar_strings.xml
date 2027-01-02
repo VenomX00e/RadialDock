@@ -31,6 +31,10 @@
     <string name="sidebar_both_edges_body">Mirror a second fixed handle on the opposite edge (handy on tablets)</string>
     <string name="sidebar_offset_title">Vertical offset</string>
     <string name="sidebar_offset_body">Position along the screen edge from top to bottom</string>
+    <string name="sidebar_offset_portrait_title">Vertical offset (Portrait)</string>
+    <string name="sidebar_offset_portrait_body">Edge position used when the screen is in portrait</string>
+    <string name="sidebar_offset_landscape_title">Vertical offset (Landscape)</string>
+    <string name="sidebar_offset_landscape_body">Edge position used when the screen is in landscape</string>
     <string name="sidebar_thickness_title">Handle thickness</string>
     <string name="sidebar_thickness_body">Visible width of the pinned handle</string>
     <string name="sidebar_height_title">Handle height</string>
