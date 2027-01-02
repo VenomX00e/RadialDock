@@ -270,7 +270,7 @@ fun RingsCard(
             Spacer(Modifier.height(4.dp))
             HorizontalDivider(
                 modifier = Modifier.padding(horizontal = 16.dp),
-                color = colorResource(R.color.ubk_card_stroke),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
             )
             Spacer(Modifier.height(4.dp))
 
@@ -334,10 +334,10 @@ private fun RingFilledSlot(
             expanded = menuOpen,
             onDismissRequest = { menuOpen = false },
             shape = DockStyle.PopupShape,
-            containerColor = colorResource(R.color.ubk_surface),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             border = BorderStroke(
                 DockStyle.CardStrokeWidth,
-                colorResource(R.color.ubk_card_stroke),
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
             ),
         ) {
             if (onEdit != null) {

@@ -845,10 +845,10 @@ private fun FilledSlot(
             expanded = menuOpen,
             onDismissRequest = { menuOpen = false },
             shape = DockStyle.PopupShape,
-            containerColor = androidx.compose.ui.res.colorResource(R.color.ubk_surface),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             border = androidx.compose.foundation.BorderStroke(
                 DockStyle.CardStrokeWidth,
-                androidx.compose.ui.res.colorResource(R.color.ubk_card_stroke),
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
             ),
         ) {
             if (onEdit != null) {

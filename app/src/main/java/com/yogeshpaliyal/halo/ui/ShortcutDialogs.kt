@@ -136,7 +136,7 @@ fun ShortcutDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = androidx.compose.ui.res.colorResource(R.color.ubk_surface),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = DockStyle.DialogShape,
         title = {
             Text(
@@ -227,7 +227,7 @@ fun ShortcutSourceSheet(onPick: (ShortcutSource) -> Unit, onDismiss: () -> Unit)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = androidx.compose.ui.res.colorResource(R.color.ubk_surface),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = DockStyle.SheetShape,
     ) {
         Column(Modifier.padding(horizontal = 20.dp)) {

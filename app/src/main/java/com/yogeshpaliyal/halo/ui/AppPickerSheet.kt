@@ -91,7 +91,7 @@ fun AppPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = androidx.compose.ui.res.colorResource(R.color.ubk_surface),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         shape = DockStyle.SheetShape,
     ) {
         Column(Modifier.padding(horizontal = 20.dp)) {

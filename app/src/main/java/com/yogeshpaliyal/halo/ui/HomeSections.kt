@@ -59,8 +59,8 @@ fun StyleTeaserCard(
             Box(
                 Modifier
                     .size(64.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colorResource(R.color.ubk_surface_elevated)),
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
             ) {
                 BubblePreview(character, palette, Modifier.size(48.dp), live = true, accessory = accessory)
@@ -74,13 +74,13 @@ fun StyleTeaserCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 FilledTonalButton(
                     onClick = onCustomise,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(100),
                     colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = colorResource(R.color.ubk_icon_purple_bg),
-                        contentColor = colorResource(R.color.ubk_icon_purple_fg),
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     ),
                 ) { Text(stringResource(R.string.customise)) }
             }
@@ -88,23 +88,21 @@ fun StyleTeaserCard(
     }
 }
 
-/** Uppercase section header matching Smart Dock's `res/layout/ubk_preference_category.xml`. */
+/** Semantic section header for M3 Expressive grouped settings. */
 @Composable
 fun Section(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            title.uppercase(),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.06.em,
-            color = colorResource(R.color.ubk_accent_bright),
-            modifier = Modifier.padding(start = 6.dp, top = 10.dp),
+            title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 10.dp, top = 12.dp),
         )
         content()
     }
 }
 
-/** Segmented `Bubble | Side bar` tab switcher inside the Radial tab. */
+/** Expressive pill segmented `Bubble | Side bar` tab switcher with live active indicator dots. */
 @Composable
 fun TriggerTabBar(
     selected: TriggerTab,
@@ -112,17 +110,14 @@ fun TriggerTabBar(
     sidebarEnabled: Boolean,
     onSelect: (TriggerTab) -> Unit,
 ) {
-    val surface = colorResource(R.color.ubk_surface)
-    val stroke = colorResource(R.color.ubk_card_stroke)
-    val activeBg = colorResource(R.color.ubk_icon_purple_bg)
-    val activeFg = colorResource(R.color.ubk_icon_purple_fg)
+    val activeBg = MaterialTheme.colorScheme.primaryContainer
+    val activeFg = MaterialTheme.colorScheme.onPrimaryContainer
     val inactiveFg = MaterialTheme.colorScheme.onSurfaceVariant
-    val dotOn = colorResource(R.color.ubk_status_running_accent)
+    val dotOn = MaterialTheme.colorScheme.tertiary
 
     Surface(
-        color = surface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(DockStyle.CardStrokeWidth, stroke),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(100),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -136,10 +131,10 @@ fun TriggerTabBar(
                 Row(
                     Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(100))
                         .background(if (isSelected) activeBg else Color.Transparent)
                         .clickable { onSelect(tab) }
-                        .padding(vertical = 10.dp),
+                        .padding(vertical = 11.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -152,8 +147,8 @@ fun TriggerTabBar(
                     Spacer(Modifier.width(7.dp))
                     Text(
                         stringResource(labelRes),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         color = if (isSelected) activeFg else inactiveFg,
                     )
                 }

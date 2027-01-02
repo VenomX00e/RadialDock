@@ -151,7 +151,7 @@ fun LaunchModeSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = colorResource(R.color.ubk_surface),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         shape = DockStyle.SheetShape,
     ) {
         Column(Modifier.padding(horizontal = 20.dp)) {
@@ -229,7 +229,7 @@ fun LaunchModeSheet(
                             Text(
                                 subtitle,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (override != null) colorResource(R.color.ubk_accent_bright)
+                                color = if (override != null) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -257,13 +257,13 @@ private fun LaunchModeMultiToggle(
     selected: RadialLaunchMode?,
     onSelect: (RadialLaunchMode?) -> Unit,
 ) {
-    val bg = colorResource(R.color.ubk_surface_elevated)
-    val stroke = colorResource(R.color.ubk_card_stroke)
-    val activeBg = colorResource(R.color.ubk_icon_blue_bg)
-    val activeFg = colorResource(R.color.ubk_accent_bright)
-    val floatBg = colorResource(R.color.ubk_icon_teal_bg)
-    val floatFg = colorResource(R.color.ubk_status_running_accent)
-    val inactiveFg = colorResource(R.color.ubk_chevron)
+    val bg = MaterialTheme.colorScheme.surfaceContainerHigh
+    val stroke = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    val activeBg = MaterialTheme.colorScheme.primaryContainer
+    val activeFg = MaterialTheme.colorScheme.onPrimaryContainer
+    val floatBg = MaterialTheme.colorScheme.tertiaryContainer
+    val floatFg = MaterialTheme.colorScheme.onTertiaryContainer
+    val inactiveFg = MaterialTheme.colorScheme.onSurfaceVariant
 
     val options = listOf(
         null to R.string.launch_mode_chip_auto,

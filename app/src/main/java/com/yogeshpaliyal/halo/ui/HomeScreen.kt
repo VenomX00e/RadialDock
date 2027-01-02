@@ -15,12 +15,15 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -399,10 +402,14 @@ fun HomeScreen() {
                 },
                 label = "page",
             ) { current ->
-                LazyColumn(
+                Box(
                     modifier = Modifier.fillMaxSize(),
+                    contentAlignment = androidx.compose.ui.Alignment.TopCenter,
+                ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxHeight().widthIn(max = 840.dp).fillMaxWidth(),
                     contentPadding = PaddingValues(start = DockStyle.CardMarginHorizontal, end = DockStyle.CardMarginHorizontal, top = 8.dp, bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     when (current) {
                         Page.HOME -> {
@@ -439,7 +446,7 @@ fun HomeScreen() {
                                 )
                             }
                             item {
-                                AnimatedVisibility(visible = steps.any { !it.done }) {
+                                androidx.compose.animation.AnimatedVisibility(visible = steps.any { !it.done }) {
                                     SetupCard(steps)
                                 }
                             }
@@ -742,6 +749,7 @@ fun HomeScreen() {
                             }
                         }
                     }
+                }
                 }
             }
         }

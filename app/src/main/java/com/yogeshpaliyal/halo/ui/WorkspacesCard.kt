@@ -140,7 +140,7 @@ fun WorkspacesCard(
                     if (i < workspaces.lastIndex) {
                         HorizontalDivider(
                             modifier = Modifier.padding(horizontal = 16.dp),
-                            color = colorResource(R.color.ubk_card_stroke),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                         )
                     }
                 }
@@ -159,7 +159,8 @@ fun WorkspacesCard(
         var text by remember(ws.id) { mutableStateOf(ws.name) }
         AlertDialog(
             onDismissRequest = { renaming = null },
-            containerColor = colorResource(R.color.ubk_surface),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = DockStyle.DialogShape,
             title = { Text(stringResource(R.string.workspaces_rename_title)) },
             text = {
                 OutlinedTextField(
@@ -190,15 +191,15 @@ private fun WorkspaceChip(
     highlighted: Boolean,
     onClick: () -> Unit,
 ) {
-    val bg = colorResource(if (highlighted) R.color.ubk_icon_teal_bg else R.color.ubk_surface_elevated)
-    val fg = colorResource(if (highlighted) R.color.ubk_status_running_accent else R.color.ubk_chevron)
+    val bg = if (highlighted) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+    val fg = if (highlighted) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
     Text(
         text = label,
         color = fg,
         fontSize = 12.sp,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(100))
             .background(bg)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 6.dp),

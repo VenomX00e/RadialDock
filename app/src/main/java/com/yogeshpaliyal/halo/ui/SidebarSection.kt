@@ -401,20 +401,18 @@ fun SidebarSettings(
 
 @Composable
 private fun EdgeSegmentPicker(onRight: Boolean, onEdge: (Boolean) -> Unit) {
-    val bg = colorResource(R.color.ubk_surface_elevated)
-    val stroke = colorResource(R.color.ubk_card_stroke)
-    val activeBg = colorResource(R.color.ubk_icon_blue_bg)
-    val activeFg = colorResource(R.color.ubk_accent_bright)
-    val inactiveFg = colorResource(R.color.ubk_chevron)
+    val bg = MaterialTheme.colorScheme.surfaceContainerHigh
+    val activeBg = MaterialTheme.colorScheme.primaryContainer
+    val activeFg = MaterialTheme.colorScheme.onPrimaryContainer
+    val inactiveFg = MaterialTheme.colorScheme.onSurfaceVariant
 
     Row(
         Modifier
             .fillMaxWidth()
-            .height(42.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .height(44.dp)
+            .clip(RoundedCornerShape(100))
             .background(bg)
-            .border(1.dp, stroke, RoundedCornerShape(12.dp))
-            .padding(3.dp),
+            .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         listOf(false to R.string.sidebar_edge_left, true to R.string.sidebar_edge_right).forEach { (right, labelRes) ->
@@ -423,12 +421,8 @@ private fun EdgeSegmentPicker(onRight: Boolean, onEdge: (Boolean) -> Unit) {
                 Modifier
                     .weight(1f)
                     .height(36.dp)
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(RoundedCornerShape(100))
                     .background(if (selected) activeBg else Color.Transparent)
-                    .then(
-                        if (selected) Modifier.border(1.dp, activeFg.copy(alpha = 0.25f), RoundedCornerShape(9.dp))
-                        else Modifier,
-                    )
                     .clickable { onEdge(right) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -455,14 +449,21 @@ private fun SidebarSliderRow(
     tone: BadgeTone,
     isWarning: Boolean = false,
 ) {
-    val accent = if (isWarning) colorResource(R.color.ubk_icon_amber_fg) else MaterialTheme.colorScheme.primary
+    val (_, warnFg) = BadgeTone.AMBER.resolve()
+    val accent = if (isWarning) warnFg else MaterialTheme.colorScheme.primary
     Column {
         SettingRow(icon = icon, title = title, body = body, tone = tone) {
-            Text(
-                valueLabel,
-                style = MaterialTheme.typography.labelLarge,
-                color = accent,
-            )
+            Surface(
+                shape = RoundedCornerShape(100),
+                color = accent.copy(alpha = 0.14f),
+            ) {
+                Text(
+                    valueLabel,
+                    style = com.yogeshpaliyal.halo.ui.theme.TabularLabelStyle,
+                    color = accent,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
         }
         Slider(
             value = value,
@@ -479,12 +480,11 @@ private fun SidebarSliderRow(
 
 @Composable
 private fun SafeLimitWarningBanner() {
-    val bg = colorResource(R.color.ubk_icon_amber_bg)
-    val fg = colorResource(R.color.ubk_icon_amber_fg)
+    val (bg, fg) = BadgeTone.AMBER.resolve()
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         color = bg,
-        border = BorderStroke(1.dp, fg.copy(alpha = 0.45f)),
+        border = BorderStroke(1.dp, fg.copy(alpha = 0.35f)),
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 14.dp, top = 4.dp, bottom = 6.dp),
@@ -530,11 +530,11 @@ private fun SidebarEdgePreviewCard(
     bubblePalette: BubblePalette,
     overSafeLimit: Boolean,
 ) {
-    val frameBg = colorResource(R.color.ubk_bg)
-    val frameStroke = colorResource(R.color.ubk_card_stroke)
-    val safeColor = colorResource(R.color.ubk_status_running_accent)
-    val warnColor = colorResource(R.color.ubk_icon_amber_fg)
-    val accentColor = colorResource(R.color.ubk_accent_bright)
+    val frameBg = MaterialTheme.colorScheme.background
+    val frameStroke = MaterialTheme.colorScheme.outlineVariant
+    val safeColor = MaterialTheme.colorScheme.tertiary
+    val (_, warnColor) = BadgeTone.AMBER.resolve()
+    val accentColor = MaterialTheme.colorScheme.primary
     val grayColor = Color(0xFF8B95A6)
 
     DockCard {

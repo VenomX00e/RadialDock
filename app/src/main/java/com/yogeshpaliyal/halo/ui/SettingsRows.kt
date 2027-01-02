@@ -114,12 +114,10 @@ val RowTextIndent = 66.dp
 fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            title.uppercase(),
-            fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp),
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-            letterSpacing = androidx.compose.ui.unit.TextUnit(0.06f, androidx.compose.ui.unit.TextUnitType.Em),
-            color = androidx.compose.ui.res.colorResource(R.color.ubk_accent_bright),
-            modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 8.dp),
+            title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 10.dp),
         )
         DockCard {
             Column(Modifier.padding(vertical = 4.dp)) {
@@ -129,20 +127,21 @@ fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
-/** Smart Dock's 36dp rounded-square (10dp) tinted icon badge. */
+/** Expressive 38dp tonal rounded-square icon badge adapting to Light, Dark, and Dynamic Color. */
 @Composable
 fun RowIcon(icon: ImageVector, tone: BadgeTone = BadgeTone.BLUE) {
+    val (bg, fg) = tone.resolve()
     Box(
         Modifier
-            .size(36.dp)
+            .size(38.dp)
             .clip(DockStyle.IconBadgeShape)
-            .background(androidx.compose.ui.res.colorResource(tone.bgRes)),
+            .background(bg),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             icon,
             contentDescription = null,
-            tint = androidx.compose.ui.res.colorResource(tone.fgRes),
+            tint = fg,
             modifier = Modifier.size(20.dp),
         )
     }
@@ -227,7 +226,7 @@ fun ActionRow(
 fun HintCard(icon: ImageVector, title: String, body: String, modifier: Modifier = Modifier) {
     DockCard(
         modifier = modifier,
-        containerColor = androidx.compose.ui.res.colorResource(R.color.ubk_surface_elevated),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(Modifier.padding(12.dp)) {
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
@@ -240,7 +239,7 @@ fun HintCard(icon: ImageVector, title: String, body: String, modifier: Modifier 
     }
 }
 
-/** A setting row that shows its current value in a pill and opens a bordered Smart Dock menu. */
+/** A setting row that shows its current value in a pill and opens an expressive menu. */
 @Composable
 fun <T> ChoiceRow(
     icon: ImageVector,
@@ -265,8 +264,8 @@ fun <T> ChoiceRow(
             Row(
                 Modifier
                     .height(32.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(androidx.compose.ui.res.colorResource(R.color.ubk_surface_elevated))
+                    .clip(RoundedCornerShape(100))
+                    .background(MaterialTheme.colorScheme.primaryContainer)
                     .padding(start = 12.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -274,14 +273,14 @@ fun <T> ChoiceRow(
                 Text(
                     label(value),
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                     maxLines = 1,
                     modifier = Modifier.widthIn(max = 140.dp),
                 )
                 Icon(
                     Icons.Rounded.KeyboardArrowDown,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier
                         .size(18.dp)
                         .rotate(if (open) 180f else 0f),
@@ -293,8 +292,8 @@ fun <T> ChoiceRow(
             onDismissRequest = { open = false },
             offset = DpOffset(x = 64.dp, y = 0.dp),
             shape = DockStyle.PopupShape,
-            containerColor = androidx.compose.ui.res.colorResource(R.color.ubk_surface),
-            border = BorderStroke(DockStyle.CardStrokeWidth, androidx.compose.ui.res.colorResource(R.color.ubk_card_stroke)),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(DockStyle.CardStrokeWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
             modifier = Modifier.padding(horizontal = 6.dp),
         ) {
             options.forEach { option ->
