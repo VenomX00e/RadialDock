@@ -76,3 +76,10 @@ enum class RadialFloatingStyle(
     PORTRAIT(R.string.launch_mode_style_portrait, R.string.launch_mode_style_portrait_desc, "portrait"),
     MAXIMIZED(R.string.launch_mode_style_maximized, R.string.launch_mode_style_maximized_desc, "maximized"),
 }
+
+/** In-app Settings UI theme mode (overlays keep their own independent themes). */
+enum class AppThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK,
+}

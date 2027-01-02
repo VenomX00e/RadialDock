@@ -77,6 +77,10 @@ object Prefs {
     const val KEY_BUBBLE_ENABLED = "radial_bubble_enabled"
     const val KEY_SIDEBAR_ENABLED = "radial_sidebar_enabled"
 
+    // In-app Material 3 Expressive theme (does not override overlay themes)
+    const val KEY_APP_THEME_MODE = "app_theme_mode"
+    const val KEY_APP_DYNAMIC_COLOR = "app_dynamic_color"
+
     // Side Bar position & shape
     const val KEY_SIDEBAR_RIGHT = "radial_sidebar_right"
     const val KEY_SIDEBAR_BOTH_EDGES = "radial_sidebar_both_edges"
@@ -649,4 +653,17 @@ object Prefs {
         }
         return Triple(floating, normal, defaults)
     }
+
+    // --- In-app Material 3 Expressive theme ---
+    fun appThemeMode(context: Context): AppThemeMode =
+        sp(context).getString(KEY_APP_THEME_MODE, null)
+            ?.let { runCatching { AppThemeMode.valueOf(it) }.getOrNull() }
+            ?: AppThemeMode.DARK
+    fun setAppThemeMode(context: Context, mode: AppThemeMode) =
+        sp(context).edit { putString(KEY_APP_THEME_MODE, mode.name) }
+
+    fun appDynamicColor(context: Context): Boolean =
+        sp(context).getBoolean(KEY_APP_DYNAMIC_COLOR, true)
+    fun setAppDynamicColor(context: Context, enabled: Boolean) =
+        sp(context).edit { putBoolean(KEY_APP_DYNAMIC_COLOR, enabled) }
 }
