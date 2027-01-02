@@ -165,6 +165,8 @@ class RadialMenuView(
     private var sliderStep = -1
     /** The active slider's value from before it was grabbed, to undo a pass on the way to snooze. */
     private var sliderBefore = 0f
+    /** Arc position (u) where the finger entered the active slider, for relative dragging. */
+    private var sliderGrabU = 0f
 
     /** Called when the finger lifts on the brightness slider before Halo may change brightness. */
     var onBrightnessLocked: (() -> Unit)? = null
@@ -450,15 +452,25 @@ class RadialMenuView(
             }
         }
         val grabbed = s != activeSlider
-        if (grabbed) sliderBefore = if (s == Slider.BRIGHTNESS) brightness else volume
-        activeSlider = s
         val (lo, hi) = sliderRange(s)
-        // Within the half that was grabbed: sliding past the middle doesn't jump to the other one.
-        val value = ((hi - u.coerceIn(lo, hi)) / (hi - lo)).coerceIn(0f, 1f)
+        if (grabbed) {
+            sliderBefore = if (s == Slider.BRIGHTNESS) brightness else volume
+            sliderGrabU = u.coerceIn(lo, hi)
+            activeSlider = s
+            sliderStep = when (s) {
+                Slider.BRIGHTNESS -> (sliderBefore * 20f).toInt()
+                Slider.VOLUME -> SystemControls.volumeIndex(context, sliderBefore)
+            }
+            return true
+        }
+        activeSlider = s
+        // Relative drag from the entry point along the arc so landing never jumps the level.
+        val delta = (sliderGrabU - u) / (hi - lo)
+        val value = (sliderBefore + delta).coerceIn(0f, 1f)
         val step: Int
         when (s) {
             Slider.BRIGHTNESS -> {
-                if (!brightnessAllowed) return grabbed
+                if (!brightnessAllowed) return false
                 brightness = value
                 val level = SystemControls.brightnessLevel(value)
                 if (level != brightnessLevel) {
@@ -477,7 +489,7 @@ class RadialMenuView(
                 step = index
             }
         }
-        val ticked = grabbed || step != sliderStep
+        val ticked = step != sliderStep
         sliderStep = step
         return ticked
     }
