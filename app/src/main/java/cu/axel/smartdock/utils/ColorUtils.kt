@@ -499,6 +499,17 @@ object ColorUtils {
                 secondaryColor = getWallpaperColors(context)[1].toColorInt()
             }
 
+            "expressive" -> {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    mainColor = context.getColor(android.R.color.system_neutral1_900)
+                    secondaryColor = context.getColor(android.R.color.system_neutral1_800)
+                } else {
+                    mainColor = "#171B23".toColorInt()
+                    secondaryColor = "#232936".toColorInt()
+                }
+                alpha = 242
+            }
+
             "custom" -> {
                 mainColor = sharedPreferences.getString("theme_main_color", "#212121")!!.toColorInt()
                 secondaryColor = manipulateColor(mainColor, 1.2f)

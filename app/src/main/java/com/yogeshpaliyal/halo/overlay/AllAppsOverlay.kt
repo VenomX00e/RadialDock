@@ -58,6 +58,7 @@ class AllAppsOverlay(
     private val dialTheme = Prefs.dialTheme(context)
     private val theme = run {
         BubblePalette.refresh(context)
+        DialColors.refresh(context)
         DialColors.of(dialTheme, Prefs.bubblePalette(context))
     }
 
@@ -70,7 +71,7 @@ class AllAppsOverlay(
         DialTheme.DAYLIGHT -> withAlpha(0xFFFFFF, panelAlphaInt)
         DialTheme.CLASSIC -> withAlpha(0x181C24, panelAlphaInt)
         DialTheme.NEON -> withAlpha(0x0D0D16, panelAlphaInt)
-        DialTheme.MATCH -> withAlpha(theme.band, panelAlphaInt)
+        DialTheme.MATCH, DialTheme.EXPRESSIVE -> withAlpha(theme.band, panelAlphaInt)
     }
     private val opaquePanelColor = withAlpha(panelColor, 255)
     private val isLightPanel = ColorUtils.calculateLuminance(opaquePanelColor) > 0.55

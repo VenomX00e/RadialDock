@@ -5,6 +5,7 @@
         <item>@string/black</item>
         <item>@string/transparent</item>
         <item>@string/material_u</item>
+        <item>@string/theme_expressive</item>
         <item>@string/custom</item>
     </string-array>
 
@@ -13,6 +14,7 @@
         <item>black</item>
         <item>transparent</item>
         <item>material_u</item>
+        <item>expressive</item>
         <item>custom</item>
     </string-array>
     

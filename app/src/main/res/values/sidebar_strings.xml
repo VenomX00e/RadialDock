@@ -167,6 +167,8 @@
     <string name="shell_dynamic_color_body">Match app buttons and accents to your wallpaper (Android 12+)</string>
     <string name="shell_dynamic_color_unavailable">Requires Android 12 or newer</string>
     <string name="shell_theme_note">Applies to in-app Settings only. Your Ring &amp; Dock overlay themes stay unchanged.</string>
+    <string name="dial_expressive">Expressive</string>
+    <string name="theme_expressive">Expressive</string>
     <string name="shell_perm_granted">Granted</string>
     <string name="shell_perm_needed">Needed</string>
     <string name="shell_perm_info">Info</string>

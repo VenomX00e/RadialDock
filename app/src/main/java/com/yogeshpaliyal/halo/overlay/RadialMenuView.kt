@@ -221,6 +221,7 @@ class RadialMenuView(
     /** Colours from the chosen dial theme (and the bubble's palette for "Match bubble"). */
     private val theme = run {
         BubblePalette.refresh(context)
+        DialColors.refresh(context)
         DialColors.of(Prefs.dialTheme(context), Prefs.bubblePalette(context))
     }
     private var bandAlpha = (Prefs.dialOpacity(context) * 255).toInt().coerceIn(64, 255)

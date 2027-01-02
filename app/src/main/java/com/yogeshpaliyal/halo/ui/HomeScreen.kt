@@ -190,7 +190,10 @@ fun HomeScreen() {
     var appPickerFor by remember { mutableStateOf<Int?>(null) }
     var tapAction by remember { mutableStateOf(Prefs.tapAction(context)) }
     var bubbleCharacter by remember { mutableStateOf(Prefs.bubbleCharacter(context)) }
-    remember(resumeTick) { BubblePalette.refresh(context) }
+    remember(resumeTick) {
+        BubblePalette.refresh(context)
+        com.yogeshpaliyal.halo.overlay.DialColors.refresh(context)
+    }
     var bubblePalette by remember { mutableStateOf(Prefs.bubblePalette(context)) }
     var bubbleAnimations by remember { mutableStateOf(Prefs.bubbleAnimations(context)) }
     var bubbleReactions by remember { mutableStateOf(Prefs.bubbleReactions(context)) }

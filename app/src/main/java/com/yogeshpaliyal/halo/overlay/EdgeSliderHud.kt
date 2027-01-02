@@ -72,6 +72,7 @@ class EdgeSliderHud(context: Context) : LinearLayout(context) {
     fun refreshTheme() {
         val dialTheme = Prefs.dialTheme(context)
         BubblePalette.refresh(context)
+        DialColors.refresh(context)
         val theme = DialColors.of(dialTheme, Prefs.bubblePalette(context))
         val alphaInt = (Prefs.dialOpacity(context) * 255).toInt().coerceIn(110, 255)
         val bgColor = when (dialTheme) {
@@ -79,7 +80,7 @@ class EdgeSliderHud(context: Context) : LinearLayout(context) {
             DialTheme.DAYLIGHT -> withAlpha(0xFFFFFF, alphaInt)
             DialTheme.CLASSIC -> withAlpha(0x181C24, alphaInt)
             DialTheme.NEON -> withAlpha(0x0D0D16, alphaInt)
-            DialTheme.MATCH -> withAlpha(theme.band, alphaInt)
+            DialTheme.MATCH, DialTheme.EXPRESSIVE -> withAlpha(theme.band, alphaInt)
         }
         val opaqueBg = withAlpha(bgColor, 255)
         val isLight = ColorUtils.calculateLuminance(opaqueBg) > 0.55
