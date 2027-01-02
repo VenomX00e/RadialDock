@@ -28,7 +28,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.yogeshpaliyal.halo.data.AppThemeMode
 import com.yogeshpaliyal.halo.data.Prefs
 import com.yogeshpaliyal.halo.overlay.SystemControls
-import com.yogeshpaliyal.halo.ui.DockHeroCard
+import com.yogeshpaliyal.halo.ui.dock.DockRoute
 import com.yogeshpaliyal.halo.ui.shell.AppThemeSheet
 import com.yogeshpaliyal.halo.ui.shell.PermissionsActions
 import com.yogeshpaliyal.halo.ui.shell.PermissionsSheet
@@ -40,7 +40,8 @@ import cu.axel.smartdock.R
 import cu.axel.smartdock.dialogs.DockLayoutDialog
 import cu.axel.smartdock.dialogs.DonateDialog
 import cu.axel.smartdock.dialogs.NotificationPermissionDialog
-import cu.axel.smartdock.fragments.PreferencesFragment
+import cu.axel.smartdock.fragments.DockShellHost
+import cu.axel.smartdock.fragments.DockTabFragment
 import cu.axel.smartdock.fragments.RadialFragment
 import cu.axel.smartdock.fragments.RadialTheme
 import cu.axel.smartdock.services.NotificationService
@@ -48,7 +49,7 @@ import cu.axel.smartdock.utils.DeviceUtils
 import rikka.shizuku.Shizuku
 import kotlin.reflect.KFunction0
 
-class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceStartFragmentCallback {
+class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceStartFragmentCallback, DockShellHost {
     private lateinit var sharedPreferences: SharedPreferences
     private lateinit var shellRoot: FrameLayout
     private lateinit var dockHeroBanner: ComposeView
@@ -57,12 +58,49 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
     private val serviceActiveState = mutableStateOf(true)
     private val dockReadyState = mutableStateOf(false)
     private val selectedTabState = mutableIntStateOf(TAB_DOCK)
+    private val dockBackStackState = mutableStateOf(listOf(DockRoute.MAIN))
     private val isRootState = mutableStateOf(true)
     private val topBarTitleState = mutableStateOf("")
     private val showPermissionsSheetState = mutableStateOf(false)
     private val showThemeSheetState = mutableStateOf(false)
     private val appThemeModeState = mutableStateOf(AppThemeMode.DARK)
     private val appDynamicColorState = mutableStateOf(true)
+
+    override val dockBackStack: List<DockRoute> get() = dockBackStackState.value
+    override val dockEnabled: Boolean get() = dockEnabledState.value
+    override val serviceActive: Boolean get() = serviceActiveState.value
+    override val dockReady: Boolean get() = dockReadyState.value
+
+    override fun onToggleDock(enabled: Boolean) {
+        if (!dockReadyState.value) {
+            showPermissionsDialog()
+        } else {
+            if (enabled && !Prefs.serviceActive(this)) {
+                Prefs.setServiceActive(this, true)
+            }
+            Prefs.setDockEnabled(this, enabled)
+            updateStatusCard()
+        }
+    }
+
+    override fun onOpenPermissions() {
+        showPermissionsDialog()
+    }
+
+    override fun onDockNavigate(route: DockRoute) {
+        if (dockBackStackState.value.lastOrNull() != route) {
+            dockBackStackState.value = dockBackStackState.value + route
+            updateChrome()
+        }
+    }
+
+    override fun onDockBack() {
+        val stack = dockBackStackState.value
+        if (stack.size > 1) {
+            dockBackStackState.value = stack.dropLast(1)
+            updateChrome()
+        }
+    }
     private val permissionsState = mutableStateOf(
         PermissionsState(
             overlay = false,
@@ -157,9 +195,14 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
         shellRoot = findViewById(R.id.shell_root)
         dockHeroBanner = findViewById(R.id.dock_hero_banner)
 
+        dockHeroBanner.visibility = View.GONE
         selectedTabState.intValue = savedInstanceState?.getInt(STATE_TAB)
             ?: intent?.getIntExtra(EXTRA_OPEN_TAB, TAB_DOCK)
             ?: TAB_DOCK
+        savedInstanceState?.getStringArrayList(STATE_DOCK_STACK)
+            ?.mapNotNull { name -> runCatching { DockRoute.valueOf(name) }.getOrNull() }
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { dockBackStackState.value = it }
 
         bindShellChrome()
 
@@ -284,30 +327,7 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
             }
         }
 
-        dockHeroBanner.apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                RadialTheme {
-                    DockHeroCard(
-                        dockEnabled = dockEnabledState.value,
-                        serviceActive = serviceActiveState.value,
-                        ready = dockReadyState.value,
-                        onToggleDock = { on ->
-                            if (!dockReadyState.value) {
-                                showPermissionsDialog()
-                            } else {
-                                if (on && !Prefs.serviceActive(this@MainActivity)) {
-                                    Prefs.setServiceActive(this@MainActivity, true)
-                                }
-                                Prefs.setDockEnabled(this@MainActivity, on)
-                                updateStatusCard()
-                            }
-                        },
-                        onOpenPermissions = { showPermissionsDialog() },
-                    )
-                }
-            }
-        }
+        dockHeroBanner.visibility = View.GONE
 
         findViewById<ComposeView>(R.id.shell_sheets).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -342,6 +362,10 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putInt(STATE_TAB, selectedTab)
+        outState.putStringArrayList(
+            STATE_DOCK_STACK,
+            ArrayList(dockBackStackState.value.map { it.name }),
+        )
         super.onSaveInstanceState(outState)
     }
 
@@ -354,7 +378,13 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
     }
 
     private fun switchTab(tab: Int) {
-        if (tab == selectedTab && supportFragmentManager.backStackEntryCount == 0) return
+        if (tab == selectedTab && supportFragmentManager.backStackEntryCount == 0) {
+            if (tab == TAB_DOCK && dockBackStackState.value.size > 1) {
+                dockBackStackState.value = listOf(DockRoute.MAIN)
+                updateChrome()
+            }
+            return
+        }
         val forward = tab > selectedTab
         selectedTabState.intValue = tab
         if (supportFragmentManager.backStackEntryCount > 0) {
@@ -363,11 +393,14 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
                 androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE,
             )
         }
+        if (tab == TAB_DOCK) {
+            dockBackStackState.value = listOf(DockRoute.MAIN)
+        }
         showRootTab(tab, animate = true, forward = forward)
     }
 
     private fun showRootTab(tab: Int, animate: Boolean = false, forward: Boolean = true) {
-        val fragment = if (tab == TAB_RADIAL) RadialFragment() else PreferencesFragment()
+        val fragment = if (tab == TAB_RADIAL) RadialFragment() else DockTabFragment()
         val tx = supportFragmentManager.beginTransaction()
         if (animate) {
             if (forward) {
@@ -381,10 +414,19 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
     }
 
     private fun updateChrome() {
-        val isRoot = supportFragmentManager.backStackEntryCount == 0
+        val inFragmentBackStack = supportFragmentManager.backStackEntryCount > 0
+        val dockRoute = dockBackStackState.value.lastOrNull() ?: DockRoute.MAIN
+        val inDockSubscreen = selectedTab == TAB_DOCK && dockBackStackState.value.size > 1
+        val isRoot = !inFragmentBackStack && !inDockSubscreen
         isRootState.value = isRoot
-        dockHeroBanner.visibility = if (isRoot && selectedTab == TAB_DOCK) View.VISIBLE else View.GONE
-        if (isRoot) topBarTitleState.value = getString(R.string.app_name)
+        dockHeroBanner.visibility = View.GONE
+        if (!inFragmentBackStack) {
+            topBarTitleState.value = if (inDockSubscreen) {
+                getString(dockRoute.titleRes)
+            } else {
+                getString(R.string.app_name)
+            }
+        }
     }
 
     override fun onPreferenceStartFragment(
@@ -411,6 +453,10 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
     override fun onSupportNavigateUp(): Boolean {
         if (supportFragmentManager.backStackEntryCount > 0) {
             supportFragmentManager.popBackStack()
+            return true
+        }
+        if (selectedTab == TAB_DOCK && dockBackStackState.value.size > 1) {
+            onDockBack()
             return true
         }
         return super.onSupportNavigateUp()
@@ -532,5 +578,6 @@ class MainActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceS
         const val TAB_DOCK = 0
         const val TAB_RADIAL = 1
         private const val STATE_TAB = "selected_tab"
+        private const val STATE_DOCK_STACK = "dock_back_stack"
     }
 }
