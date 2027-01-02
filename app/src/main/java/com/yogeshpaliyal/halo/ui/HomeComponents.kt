@@ -936,12 +936,6 @@ fun GesturesCard(
     onChooseDoubleTapApp: () -> Unit,
     onHoldDelay: (HoldDelay) -> Unit,
     onHaptics: (Boolean) -> Unit,
-    brightnessSlider: Boolean,
-    onBrightnessSlider: (Boolean) -> Unit,
-    volumeSlider: Boolean,
-    onVolumeSlider: (Boolean) -> Unit,
-    volumeOnTop: Boolean,
-    onVolumeOnTop: (Boolean) -> Unit,
 ) {
     val res = LocalContext.current.resources
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1013,32 +1007,43 @@ fun GesturesCard(
                 onHaptics,
             )
         }
+    }
+}
 
-        SettingsGroup(stringResource(R.string.group_dial_sliders)) {
+/** Shared outer-ring volume & brightness sliders used by both Bubble and Side bar. */
+@Composable
+fun DialSlidersCard(
+    brightnessSlider: Boolean,
+    onBrightnessSlider: (Boolean) -> Unit,
+    volumeSlider: Boolean,
+    onVolumeSlider: (Boolean) -> Unit,
+    volumeOnTop: Boolean,
+    onVolumeOnTop: (Boolean) -> Unit,
+) {
+    DockCard {
+        SwitchRow(
+            SettingIcons.Brightness,
+            stringResource(R.string.brightness_slider),
+            stringResource(R.string.brightness_slider_body),
+            brightnessSlider,
+            onBrightnessSlider,
+        )
+        SwitchRow(
+            SettingIcons.Volume,
+            stringResource(R.string.volume_slider),
+            stringResource(R.string.volume_slider_body),
+            volumeSlider,
+            onVolumeSlider,
+        )
+        // Only matters when both sliders are on.
+        if (brightnessSlider && volumeSlider) {
             SwitchRow(
-                SettingIcons.Brightness,
-                stringResource(R.string.brightness_slider),
-                stringResource(R.string.brightness_slider_body),
-                brightnessSlider,
-                onBrightnessSlider,
+                SettingIcons.Swap,
+                stringResource(R.string.volume_on_top),
+                stringResource(R.string.volume_on_top_body),
+                volumeOnTop,
+                onVolumeOnTop,
             )
-            SwitchRow(
-                SettingIcons.Volume,
-                stringResource(R.string.volume_slider),
-                stringResource(R.string.volume_slider_body),
-                volumeSlider,
-                onVolumeSlider,
-            )
-            // Only matters when both sliders are on.
-            if (brightnessSlider && volumeSlider) {
-                SwitchRow(
-                    SettingIcons.Swap,
-                    stringResource(R.string.volume_on_top),
-                    stringResource(R.string.volume_on_top_body),
-                    volumeOnTop,
-                    onVolumeOnTop,
-                )
-            }
         }
     }
 }

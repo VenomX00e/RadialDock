@@ -562,12 +562,6 @@ fun HomeScreen() {
                                                 onChooseDoubleTapApp = { appPickerFor = DOUBLE_TAP },
                                                 onHoldDelay = { holdDelay = it; Prefs.setHoldDelay(context, it) },
                                                 onHaptics = { haptics = it; Prefs.setHaptics(context, it) },
-                                                brightnessSlider = brightnessSlider,
-                                                onBrightnessSlider = { brightnessSlider = it; Prefs.setBrightnessSlider(context, it) },
-                                                volumeSlider = volumeSlider,
-                                                onVolumeSlider = { volumeSlider = it; Prefs.setVolumeSlider(context, it) },
-                                                volumeOnTop = volumeOnTop,
-                                                onVolumeOnTop = { volumeOnTop = it; Prefs.setVolumeOnTop(context, it) },
                                             )
                                         }
                                     }
@@ -644,6 +638,18 @@ fun HomeScreen() {
                                         hiddenAppsCount = sidebarHideInApps.size,
                                         hasUsage = hasUsage,
                                         onChooseHiddenApps = { showSidebarHideAppsPicker = true },
+                                    )
+                                }
+                            }
+                            item {
+                                Section(stringResource(R.string.group_dial_sliders)) {
+                                    DialSlidersCard(
+                                        brightnessSlider = brightnessSlider,
+                                        onBrightnessSlider = { brightnessSlider = it; Prefs.setBrightnessSlider(context, it) },
+                                        volumeSlider = volumeSlider,
+                                        onVolumeSlider = { volumeSlider = it; Prefs.setVolumeSlider(context, it) },
+                                        volumeOnTop = volumeOnTop,
+                                        onVolumeOnTop = { volumeOnTop = it; Prefs.setVolumeOnTop(context, it) },
                                     )
                                 }
                             }

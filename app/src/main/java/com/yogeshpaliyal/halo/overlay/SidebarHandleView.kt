@@ -220,8 +220,8 @@ class SidebarHandleView(
                             tick()
                             listener.onMenuOpen(event.rawX, event.rawY)
                         }
-                        absDy >= slideMinDist && absDx <= absDy * TAN_10_DEG -> {
-                            // Strict ±10° vertical cone measured over >= 28dp locks this swipe as a slider.
+                        absDy >= slideMinDist && absDx <= absDy * TAN_5_DEG -> {
+                            // Strict ±5° vertical cone measured over >= 28dp locks this swipe as a slider.
                             if (listener.onSlideStart(event.rawY)) {
                                 main.removeCallbacks(openMenuRunnable)
                                 sliding = true
@@ -230,7 +230,7 @@ class SidebarHandleView(
                             }
                         }
                         absDy >= slideMinDist && inwardDx > 0f -> {
-                            // Diagonal downward/upward swipe outside ±10° opens the rings instead of sliding.
+                            // Diagonal downward/upward swipe outside ±5° opens the rings instead of sliding.
                             main.removeCallbacks(openMenuRunnable)
                             menuOpen = true
                             tick()
@@ -302,8 +302,8 @@ class SidebarHandleView(
 
     private companion object {
         const val DOUBLE_TAP_TIMEOUT_MS = 240L
-        /** tan(10°) ≈ 0.176327 — strict vertical cone along the side bar. */
-        const val TAN_10_DEG = 0.176327f
+        /** tan(5°) ≈ 0.087489 — strict vertical cone along the side bar. */
+        const val TAN_5_DEG = 0.087489f
         const val COLOR_ACCENT = 0xFFAFC6FE.toInt()
         const val COLOR_GRAY = 0xFF8B95A6.toInt()
     }
