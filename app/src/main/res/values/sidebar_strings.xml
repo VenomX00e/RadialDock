@@ -156,4 +156,20 @@
     <string name="sidebar_slide_need_brightness">Allow Modify system settings</string>
     <string name="sidebar_slide_need_notifications">Allow Notification access</string>
     <string name="sidebar_slide_no_media">No active media</string>
+
+    <!-- Phase 2 M3 Expressive app shell & sheets -->
+    <string name="shell_theme_title">App appearance</string>
+    <string name="shell_theme_mode">Theme mode</string>
+    <string name="shell_theme_system">System</string>
+    <string name="shell_theme_light">Light</string>
+    <string name="shell_theme_dark">Dark</string>
+    <string name="shell_dynamic_color_title">Dynamic color</string>
+    <string name="shell_dynamic_color_body">Match app buttons and accents to your wallpaper (Android 12+)</string>
+    <string name="shell_dynamic_color_unavailable">Requires Android 12 or newer</string>
+    <string name="shell_theme_note">Applies to in-app Settings only. Your Ring &amp; Dock overlay themes stay unchanged.</string>
+    <string name="shell_perm_granted">Granted</string>
+    <string name="shell_perm_needed">Needed</string>
+    <string name="shell_perm_info">Info</string>
+    <string name="shell_perm_summary_ready">All required permissions granted</string>
+    <string name="shell_perm_summary_missing">%1$d of %2$d required granted</string>
 </resources>
